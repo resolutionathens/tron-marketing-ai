@@ -80,5 +80,41 @@ fromfile="$(node "$CLI" "$tmpfile")"
 rm -f "$tmpfile"
 [ "$piped" = "$fromfile" ] && ok "file vs stdin: identical output" || bad "file vs stdin: output differs (piped: $piped) (file: $fromfile)"
 
+# --- 9) the PR / Test Branch / Branch line becomes three colored panels (MD-3431) -
+# PR in a note panel (purple), Test Branch in info (blue), Branch in success (green),
+# each label bold and each value kept with its marks, as QA formats them (SR-4339).
+panels() { node "$CLI" | node -e '
+  let data = "";
+  process.stdin.on("data", (c) => (data += c));
+  process.stdin.on("end", () => {
+    const doc = JSON.parse(data);
+    console.log(doc.content.map((n) => n.type === "panel"
+      ? n.attrs.panelType + "=" + n.content[0].content.map((t) => (t.marks || []).map((m) => m.type).join("+") + ":" + t.text).join("|")
+      : n.type).join(" "));
+  });'; }
+out="$(printf 'PR: [add PR]   Test Branch: [add link]   Branch: [add name]\n\n## 1. Problem\n' | panels)"
+[ "$out" = "note=strong:PR:|: |:[add PR] info=strong:Test Branch:|: |:[add link] success=strong:Branch:|: |:[add name] heading" ] \
+  && ok "top fields: three panels, in order, bold labels" || bad "top fields: wrong panels (got: $out)"
+out="$(printf 'PR: https://github.com/x/y/pull/7 Test Branch: https://facilitron-pr-7.facilitron.com Branch: SR-7-fix\n' | panels)"
+[ "$out" = "note=strong:PR:|: |link:https://github.com/x/y/pull/7 info=strong:Test Branch:|: |link:https://facilitron-pr-7.facilitron.com success=strong:Branch:|: |:SR-7-fix" ] \
+  && ok "top fields: links in the values stay links" || bad "top fields: values lost their links (got: $out)"
+out="$(printf '**PR:** done\n**Test Branch:** none\n**Branch:** b\n' | panels)"
+[ "$out" = "note=strong:PR:|: |:done info=strong:Test Branch:|: |:none success=strong:Branch:|: |:b" ] \
+  && ok "top fields: bold labels on three lines" || bad "top fields: three-line form (got: $out)"
+out="$(printf 'PR: a   Test Branch: b   Branch: c\nThe body starts here.\n' | panels)"
+[ "$out" = "note=strong:PR:|: |:a info=strong:Test Branch:|: |:b success=strong:Branch:|: |:c paragraph" ] \
+  && ok "top fields: a line straight under them stays out of the Branch panel" || bad "top fields: prose joined the Branch panel (got: $out)"
+out="$(printf '**PR:** a\n**Test Branch:** b\n**Branch:** c\nThe body starts here.\n' | panels)"
+[ "$out" = "note=strong:PR:|: |:a info=strong:Test Branch:|: |:b success=strong:Branch:|: |:c paragraph" ] \
+  && ok "top fields: the three-line form keeps the next line out too" || bad "top fields: three-line form took the next line (got: $out)"
+out="$(printf '**PR:** a **Test Branch:** b **Branch:** c\nThe body starts here.\n' | panels)"
+[ "$out" = "note=strong:PR:|: |:a info=strong:Test Branch:|: |:b success=strong:Branch:|: |:c paragraph" ] \
+  && ok "top fields: bold labels on one line keep the next line out too" || bad "top fields: bold one-line form took the next line (got: $out)"
+out="$(printf '~~~\n```\nPR: a Test Branch: b Branch: c\nnext\n~~~\n' | node "$CLI" | node -e 'let d="";process.stdin.on("data",c=>d+=c).on("end",()=>console.log(JSON.stringify(JSON.parse(d).content[0].content[0].text)))')"
+[ "$out" = '"```\nPR: a Test Branch: b Branch: c\nnext"' ] \
+  && ok "top fields: a fenced code sample stays as written" || bad "top fields: changed a fenced code sample (got: $out)"
+out="$(printf 'PR review: Test Branch: is not it\n\nSee PR: 7, Test Branch: x, Branch: y\n\n```\nPR: a Test Branch: b Branch: c\n```\n' | panels)"
+[ "$out" = "paragraph paragraph codeBlock" ] && ok "top fields: other lines and code blocks stay as they are" || bad "top fields: converted a line it should not (got: $out)"
+
 echo
 [ "$fail" -eq 0 ] && echo "ALL PASS" || { echo "FAILURES above"; exit 1; }

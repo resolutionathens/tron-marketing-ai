@@ -501,7 +501,7 @@ rc=0; bash "$CLI" --bogus >/dev/null 2>&1 || rc=$?
 pass "CLI arg handling: missing values, --key/--file exclusivity, unknown args exit 2"
 
 # --- pilot template: every pilot type at every stage (MD-3405) ---------------
-# product, engineering, bug, data and spike are graded against pilot-template.md
+# product, engineering, data and spike are graded against pilot-template.md
 # for their Jira stage. Each case builds a complete ticket for the type and stage
 # (high), then takes away what that stage first requires, and checks that the
 # lint names it.
@@ -523,7 +523,7 @@ Affected paths: components/Footer.vue'
 $repo
 $ENG_ACS"
 }
-for type in product engineering bug data spike; do
+for type in product engineering data spike; do
   for st in created ready kickoff review; do
     T="$(pilot_ticket "$type" "$st")"
     [[ "$(rb_verdict "$T" 0 "$st")" == "high: actionable" ]] \
@@ -543,14 +543,14 @@ done
 pass "each pilot type at each stage: complete → high, the stage's first requirement named when missing"
 
 # Sections by type: each type needs its own sections from ready on, and only those.
-for pair in "product 4" "engineering 4" "bug 3" "data 2" "spike 6"; do
+for pair in "product 4" "engineering 4" "data 2" "spike 6"; do
   type="${pair% *}"; n="${pair#* }"
   T="$(drop_section "$(pilot_ticket "$type" ready)" "$n")"
   [[ "$(rb_verdict "$T" 0 created)" == "high: actionable" ]] || fail "$type without section $n is fine while created"
   [[ "$(rb_verdict "$T" 0 ready)" == "medium: routable but thin" ]] || fail "$type needs section $n from ready"
   missing_has "$T" ready "section:section $n. $(rb_pilot_section_name "$n")" || fail "$type names section $n"
 done
-for pair in "bug 2" "bug 6" "data 3" "data 4" "data 6" "spike 3" "spike 4"; do
+for pair in "data 3" "data 4" "data 6" "spike 3" "spike 4"; do
   type="${pair% *}"; n="${pair#* }"
   T="$(drop_section "$(pilot_ticket "$type" kickoff)" "$n")"
   [[ "$(rb_verdict "$T" 0 kickoff)" == "high: actionable" ]] || fail "$type doesn't need section $n (got: $(rb_missing "$T" 0 kickoff | paste -sd, -))"
@@ -559,7 +559,7 @@ done
 SPIKE="$(drop_section "$(pilot_ticket spike kickoff)" 5 | sed '/^Acceptance criteria:/d; /^- AC[0-9]/d')"
 [[ "$(rb_verdict "$SPIKE" 0 kickoff)" == "high: actionable" ]] || fail "a spike needs no acceptance criteria"
 # The change log is required once development starts (kickoff on), except for a spike.
-for type in product engineering bug data; do
+for type in product engineering data; do
   [[ "$(rb_verdict "$(drop_section "$(pilot_ticket "$type" ready)" 7)" 0 ready)" == "high: actionable" ]] \
     || fail "$type needs no change log at ready"
   NOLOG="$(drop_section "$(pilot_ticket "$type" kickoff)" 7)"
@@ -569,7 +569,7 @@ for type in product engineering bug data; do
   done
 done
 [[ "$(rb_verdict "$(drop_section "$SPIKE" 7)" 0 review)" == "high: actionable" ]] || fail "a spike has no change log"
-pass "sections by type: bug 1 3 4 5, data 1 2 5, spike 1 2 6, the rest 1 to 6; the change log from kickoff"
+pass "sections by type: data 1 2 5, spike 1 2 6, the rest 1 to 6; the change log from kickoff"
 
 # A numbered criterion that only asserts a command result is still a gate (Codex R1-1).
 for ac in 'AC2 CI is green' 'AC2 npm test passes' 'AC2 bun run docs:check exits 0' 'AC2 the suite passes'; do
@@ -670,6 +670,185 @@ rc=0; PATH="$STUB:$PATH" RUBRIC_STUB_JSON="$STUB/brief.json" RUBRIC_STUB_DIR="$S
 [[ "$rc" == 4 ]] || fail "a brief without credentials exits 4 rather than grading the description (got: $rc)"
 pass "--key grades the newest <KEY>-engineering.md brief at the Jira status's stage"
 
+# --- bug template (rubric-version 6, MD-3431) ----------------------------------
+# A bug follows QA's bug template: no metadata header, a "[FE|BE] Area > Page:
+# symptom" title, and the fields of one variant, Bug (found on PROD) or Dev Bug
+# (found on a PR, dev or stage).
+BUG='PR: [add]   Test Branch: [add]   Branch: [add]
+
+Environment: Prod
+
+URL: https://www.facilitron.com/manager/organizations/org_pending_reservations/cisd75019
+
+Role & account: Facility Admin · Coppell ISD
+
+Browser / device (optional: browser / app + device / API): Chrome
+
+Pre-conditions & test data:
+- Settings or config: renter in an external rate category
+- Example record(s): Reservation HM5KRGT5FJMY
+
+Steps to reproduce:
+1. Open RDP → Change Renter
+2. Pick external renter
+3. Recalculate: Yes
+
+Actual: Modal element with ID "updateErrorModal" not found.
+
+Expected: Rate Category (Reservation) updates to the renter'"'"'s category            Source: Admin Dashboard behavior
+
+Evidence: FullStory at 2:00 and 2:37
+
+--- Bug (found on PROD) ---
+
+Reported by / customer / ticket: Rhonda, Coppell ISD, support ticket 4411
+
+Impact (optional now, required before resolving): 3 districts cannot rebill reservations
+
+Workaround (if it exists): N/A
+
+Also on staging? Not checked'
+BUG_TITLE='[FE] Site Manager > Pending: Facility column no longer shows the site'
+DEVBUG='PR: [add]   Test Branch: [add]   Branch: [add]
+
+Environment: PR
+
+URL: https://facilitron-pr-1924.facilitron.com/manager/reservations/HM5KRGT5FJMY
+
+Role & account: Facility Admin · Coppell ISD
+
+Pre-conditions & test data:
+- Example record(s): Reservation HM5KRGT5FJMY (the data may change)
+
+Steps to reproduce:
+1. Open the reservation
+2. Select Cancel
+
+Actual: The cancel fee is charged twice.
+
+Expected: One cancel fee is charged. Source: SR-5059 AC2
+
+Evidence: https://www.loom.com/share/abc
+
+--- Dev Bug (found on PR / DEV / STAGE) ---
+
+Found in (ticket / PR) + AC violated: SR-5059, PR 1924, AC2
+
+Also on master / prod? No'
+DEVBUG_TITLE='[BE] Reservations > Cancel: the cancel fee is charged twice'
+bug_verdict() { rb_verdict "$1" 0 "${3:-created}" "$2"; }
+bug_missing_has() { [ -n "$(rb_missing "$1" 0 "${4:-created}" "$2" | grep -xF -- "$3")" ]; }
+
+for st in created ready kickoff review; do
+  [[ "$(bug_verdict "$BUG" "$BUG_TITLE" "$st")" == "high: actionable" ]] \
+    || fail "a complete Bug → high at $st (got: $(rb_missing "$BUG" 0 "$st" "$BUG_TITLE" | paste -sd, -))"
+  [[ "$(bug_verdict "$DEVBUG" "$DEVBUG_TITLE" "$st")" == "high: actionable" ]] \
+    || fail "a complete Dev Bug → high at $st (got: $(rb_missing "$DEVBUG" 0 "$st" "$DEVBUG_TITLE" | paste -sd, -))"
+done
+[[ "$(rb_type "$BUG")" == bug && "$(rb_type "$DEVBUG")" == bug ]] || fail "a bug with no Type: line is a bug"
+[[ "$(rb_bug_variant "$BUG")" == bug && "$(rb_bug_variant "$DEVBUG")" == dev-bug ]] || fail "Environment gives the variant"
+[[ -z "$(rb_pilot_header "$BUG" | grep -E '^(Done|Stakeholder|Engineer|Intent):')" ]] || fail "the Bug fixture has no metadata header"
+[[ -z "$(rb_missing "$BUG" 0 ready "$BUG_TITLE" | grep -E 'Stakeholder|Engineer|Done|Intent')" ]] || fail "a bug is not asked for the pilot header"
+pass "a Bug and a Dev Bug in QA's template, with no metadata header, grade high at every stage"
+
+# What QA's template requires: steps, actual, an expected result with its source, and the title form.
+for v in BUG DEVBUG; do
+  T="${!v}"; tv="${v}_TITLE"; TITLE="${!tv}"
+  NOSTEPS="$(printf '%s\n' "$T" | sed '/^Steps to reproduce:/,/^$/d')"
+  [[ "$(bug_verdict "$NOSTEPS" "$TITLE")" == "low: needs enrichment" ]] || fail "$v without steps → low"
+  bug_missing_has "$NOSTEPS" "$TITLE" 'spine:Steps to reproduce' || fail "$v names the missing steps"
+  EMPTYSTEPS="$(printf '%s\n' "$T" | sed '/^[0-9]\. /d; s/^Steps to reproduce:.*/Steps to reproduce:\
+1./')"
+  bug_missing_has "$EMPTYSTEPS" "$TITLE" 'spine:Steps to reproduce' || fail "$v: an unfilled '1.' is no step"
+  NOACTUAL="$(printf '%s\n' "$T" | grep -v '^Actual:')"
+  [[ "$(bug_verdict "$NOACTUAL" "$TITLE")" == "low: needs enrichment" ]] || fail "$v without actual → low"
+  bug_missing_has "$NOACTUAL" "$TITLE" 'spine:Actual' || fail "$v names the missing actual"
+  NOSOURCE="$(printf '%s\n' "$T" | sed -E '/^Expected:/s/[[:space:]]+Source:.*$//')"
+  [[ "$(bug_verdict "$NOSOURCE" "$TITLE")" == "medium: routable but thin" ]] || fail "$v without an expected source → medium (got: $(rb_missing "$NOSOURCE" 0 created "$TITLE" | paste -sd, -))"
+  bug_missing_has "$NOSOURCE" "$TITLE" 'section:Expected source' || fail "$v names the missing source"
+  for bad in 'Site Manager > Pending : No longer displays the Site' '[BE] Confirmation page | RDP | User can be purchased twice' '[FE|BE] Area > Page: what'"'"'s wrong' '[FE] Pending: no Area'; do
+    [[ "$(bug_verdict "$T" "$bad")" == "medium: routable but thin" ]] || fail "$v with the title '$bad' → medium"
+  done
+  [[ "$(rb_missing "$T" 0 created "Site Manager > Pending" )" == *'not in the form "[FE|BE] Area > Page: symptom"'* ]] || fail "$v explains the title form"
+  bug_missing_has "$T" "" 'section:Title' || fail "$v with no title names it"
+  [[ "$(bug_verdict "Title: $TITLE
+$T" "")" == "high: actionable" ]] || fail "$v takes its title from a Title: line when there is no summary"
+  for none in Environment URL Evidence; do
+    bug_missing_has "$(printf '%s\n' "$T" | grep -v "^$none:")" "$TITLE" "section:$none" || fail "$v names a missing $none"
+  done
+done
+[[ "$(bug_verdict 'Role & account: Facility Admin
+Pre-conditions & test data: none' "$BUG_TITLE")" == "none: needs human direction" ]] || fail "a bug with no steps, actual or expected → none"
+pass "Bug and Dev Bug: no steps or actual → low, no expected source or a wrong title → medium"
+
+# Expected TBD is fine when the PM who decides is named (QA's rule), never alone.
+TBD="$(printf '%s\n' "$DEVBUG" | sed 's/^Expected: .*/Expected: TBD — @Olga Bronin/')"
+[[ "$(bug_verdict "$TBD" "$DEVBUG_TITLE")" == "high: actionable" ]] || fail "Expected TBD with a named PM is accepted (got: $(rb_missing "$TBD" 0 created "$DEVBUG_TITLE" | paste -sd, -))"
+[[ "$(rb_missing "$TBD" 0 created "$DEVBUG_TITLE")" == *"warning:Expected is TBD"* ]] || fail "Expected TBD warns to move it to Clarification"
+TBD_ALONE="$(printf '%s\n' "$DEVBUG" | sed 's/^Expected: .*/Expected: TBD/')"
+[[ "$(bug_verdict "$TBD_ALONE" "$DEVBUG_TITLE")" == "low: needs enrichment" ]] || fail "Expected TBD with no PM → low"
+for stub in 'TBD — @<PM>' 'TBD — @PM' 'TBD @PM.' 'TBD — @ Olga' 'TBD — @pm' 'TBD — contact qa@example.com'; do
+  T="$(printf '%s\n' "$DEVBUG" | sed "s/^Expected: .*/Expected: $stub/")"
+  [[ "$(bug_verdict "$T" "$DEVBUG_TITLE")" == "low: needs enrichment" ]] || fail "Expected '$stub' names no PM → low"
+done
+[[ "$(bug_verdict "$(printf '%s\n' "$DEVBUG" | sed 's/^Expected: .*/Expected: TBD @PMcGuire/')" "$DEVBUG_TITLE")" == "high: actionable" ]] \
+  || fail "a PM whose name starts with PM still counts"
+pass "Expected TBD with a named PM is accepted, alone it is not"
+
+# Each variant's own fields, and the rules that keep one variant per ticket.
+bug_missing_has "$(printf '%s\n' "$BUG" | grep -v '^Reported by')" "$BUG_TITLE" 'section:Reported by' || fail "a Bug needs Reported by"
+bug_missing_has "$(printf '%s\n' "$BUG" | grep -v '^Also on staging')" "$BUG_TITLE" 'section:Also on staging' || fail "a Bug needs Also on staging"
+bug_missing_has "$(printf '%s\n' "$BUG" | sed 's/^Also on staging? .*/Also on staging? Y \/ N \/ Not checked/')" "$BUG_TITLE" 'section:Also on staging' \
+  || fail "an unanswered Y / N / Not checked is no answer"
+bug_missing_has "$(printf '%s\n' "$DEVBUG" | grep -v '^Found in')" "$DEVBUG_TITLE" 'section:Found in' || fail "a Dev Bug needs Found in"
+bug_missing_has "$(printf '%s\n' "$DEVBUG" | grep -v '^Also on master')" "$DEVBUG_TITLE" 'section:Also on master / prod' || fail "a Dev Bug needs Also on master / prod"
+NOIMPACT="$(printf '%s\n' "$BUG" | sed 's/^Impact (optional now, required before resolving): .*/Impact (optional now, required before resolving): N\/A/')"
+[[ "$(bug_verdict "$NOIMPACT" "$BUG_TITLE" ready)" == "high: actionable" ]] || fail "Impact is optional before resolving"
+bug_missing_has "$NOIMPACT" "$BUG_TITLE" 'section:Impact' review || fail "a Bug needs Impact before it is resolved"
+[[ "$(rb_bug_stage_for_status Fixed)" == review && "$(rb_bug_stage_for_status 'Ready to Release')" == review && "$(rb_bug_stage_for_status Submitted)" == created ]] \
+  || fail "Fixed and Ready to Release are a bug's review stage, Submitted is created"
+CONFLICT="$(printf '%s\n' "$DEVBUG" | sed 's/^Environment: PR/Environment: Prod/')"
+[[ "$(rb_missing "$CONFLICT" 0 created "$DEVBUG_TITLE")" == *'Environment "Prod" makes this a Bug, but it has the fields of a Dev Bug'* ]] \
+  || fail "an Environment that disagrees with the variant's fields is named"
+BOTH="$BUG
+--- Dev Bug (found on PR / DEV / STAGE) ---
+Found in (ticket / PR) + AC violated: SR-1"
+[[ "$(rb_missing "$BOTH" 0 created "$BUG_TITLE")" == *"fields of both a Bug and a Dev Bug"* ]] || fail "both variants in one ticket is a problem"
+EMPTY="$BUG
+Frequency (optional):"
+[[ "$(bug_verdict "$EMPTY" "$BUG_TITLE")" == "medium: routable but thin" ]] || fail "an empty optional line → medium"
+[[ "$(rb_missing "$EMPTY" 0 created "$BUG_TITLE")" == *"problem:Frequency is empty. Fill it in with N/A or delete the line."* ]] || fail "the empty line is named"
+pass "variant fields: Reported by, Also on staging and Impact (Bug); Found in, Also on master / prod (Dev Bug); one variant; no empty lines"
+
+# A Type: bug ticket in the old pilot shape has no steps, so it no longer passes.
+OLD_BUG="$(pilot_ticket engineering kickoff | sed 's/^Type: engineering/Type: bug/')"
+[[ "$(rb_type "$OLD_BUG")" == bug ]] || fail "Type: bug is still a bug"
+[[ "$(rb_verdict "$OLD_BUG" 0 kickoff "$BUG_TITLE")" != "high: actionable" ]] || fail "a pilot-shaped bug without QA's fields is not high"
+# A typeless ticket with a single bug-like line is not taken for a bug.
+[[ "$(rb_type $'Done: Ship it\nActual: nothing yet')" == "" ]] || fail "one bug field alone doesn't make a bug"
+pass "a pilot-shaped Type: bug ticket fails QA's template; one stray field is not a bug"
+
+BOUT="$(printf '%s\n' "$DEVBUG" | bash "$CLI" --summary "$DEVBUG_TITLE" --status 'Submitted')"
+[[ "$(jq -r '[.verdict, .type, .template, .stage, .variant] | join(",")' <<<"$BOUT")" == "high: actionable,bug,bug,created,dev-bug" ]] \
+  || fail "CLI grades a Dev Bug (got: $(jq -c . <<<"$BOUT"))"
+BOUT="$(printf '%s\n' "$BUG" | grep -v '^Actual:' | bash "$CLI" --summary "$BUG_TITLE")"
+[[ "$(jq -r '[.verdict, (.missing.spine | join("+")), .variant] | join(",")' <<<"$BOUT")" == "low: needs enrichment,Actual,bug" ]] \
+  || fail "CLI names a Bug's missing actual (got: $(jq -c . <<<"$BOUT"))"
+pass "CLI reports a bug's verdict, template, stage and variant"
+
+# --key: the Jira issue type makes a ticket a bug even before it has the fields.
+jq -n '{fields: {summary: "Bug in the pending list", status: {name: "Submitted"}, issuetype: {name: "Issue"}, description: null, attachment: []}}' > "$STUB/issue.json"
+KBOUT="$(PATH="$STUB:$PATH" RUBRIC_STUB_JSON="$STUB/issue.json" bash "$CLI" --key BUGS-1)"
+[[ "$(jq -r '[.verdict, .template, .variant, .stage] | join(",")' <<<"$KBOUT")" == "none: needs human direction,bug,bug,created" ]] \
+  || fail "--key grades an empty BUGS Issue as a Bug (got: $(jq -c . <<<"$KBOUT"))"
+# A Story written with bug fields stays a Story: the issue type decides for a live ticket.
+jq -n --arg d "$DEVBUG" '{fields: {summary: "Improve the card fields", status: {name: "Backlog"}, issuetype: {name: "Story"},
+  description: {type: "doc", version: 1, content: ($d | split("\n") | map(select(length > 0) | {type: "paragraph", content: [{type: "text", text: .}]}))}, attachment: []}}' > "$STUB/story.json"
+KSOUT="$(PATH="$STUB:$PATH" RUBRIC_STUB_JSON="$STUB/story.json" bash "$CLI" --key SR-3)"
+[[ "$(jq -r '[.template, .type, .verdict] | join(",")' <<<"$KSOUT")" == "rubric,,none: needs human direction" ]] \
+  || fail "--key keeps a Story with bug fields on the marker rubric (got: $(jq -c . <<<"$KSOUT"))"
+pass "--key takes a bug's variant from its Jira issue type, and grades no other issue type as a bug"
+
 # --- ADF round-trip (the contract that ties create-ticket to the --key path) -
 # create-ticket writes the marker block as a fenced code block precisely so it
 # survives md-to-adf (ordinary lines collapse to a space-joined paragraph and
@@ -708,6 +887,35 @@ if [ -z "$ADF_SKIPPED" ]; then
   [[ "$(jq -r '.issues | join("\n")' <<<"$ROUT")" == *'Open decision at ready: "Keep the footer layout"'* ]] \
     || fail "ADF round-trip: section 6's table survives, so an Open decision is found"
   pass "ADF round-trip: a pilot description survives md-to-adf and --key grades it at its stage"
+
+  # MD-3431: the PR, Test Branch and Branch line becomes three colored panels (note,
+  # info, success) at the top, and --key still reads the fields from them.
+  pilot_ticket product ready | node "$ADF" 2>/dev/null > "$STUB/panels.json"
+  [[ "$(jq -r '[.content[] | select(.type == "panel") | .attrs.panelType] | join(",")' "$STUB/panels.json")" == "note,info,success" ]] \
+    || fail "ADF: the PR line becomes note, info and success panels"
+  [[ "$(jq -r '[.content[] | select(.type == "panel") | .content[0].content[0] | select(.marks[0].type == "strong") | .text] | join(",")' "$STUB/panels.json")" == "PR:,Test Branch:,Branch:" ]] \
+    || fail "ADF: each panel starts with its bold label"
+  # A bug's description round-trips too, panels and all, and --key grades it with its
+  # summary as the title and its issue type as the variant.
+  for pair in "BUG Issue bug" "DEVBUG Dev%20Bug dev-bug"; do
+    set -- $pair; v="$1"; it="${2//%20/ }"; want="$3"; tv="${v}_TITLE"
+    printf '%s\n' "${!v}" | node "$ADF" 2>/dev/null \
+      | jq --arg s "${!tv}" --arg it "$it" '{fields: {summary: $s, status: {name: "Submitted"}, issuetype: {name: $it}, description: ., attachment: []}}' > "$STUB/bug.json"
+    [[ "$(jq -r '[.fields.description.content[] | select(.type == "panel")] | length' "$STUB/bug.json")" == 3 ]] || fail "ADF: $v has its three panels"
+    BROUT="$(PATH="$STUB:$PATH" RUBRIC_STUB_JSON="$STUB/bug.json" bash "$CLI" --key BUGS-2)"
+    [[ "$(jq -r '[.verdict, .template, .stage, .variant] | join(",")' <<<"$BROUT")" == "high: actionable,bug,created,$want" ]] \
+      || fail "ADF round-trip: $v lints high through --key (got: $(jq -c . <<<"$BROUT"))"
+  done
+  # Jira stores a tagged PM as a mention node and a pasted link as an inlineCard; both
+  # are read back as text.
+  jq --arg t "$DEVBUG_TITLE" '(.fields.description.content) |= map(
+      if (.content[0].text? // "" | startswith("Expected:")) then .content = [{type: "text", text: "Expected: TBD — "}, {type: "mention", attrs: {id: "1", text: "@Olga Bronin"}}]
+      elif (.content[0].text? // "" | startswith("URL:")) then .content = [{type: "text", text: "URL: "}, {type: "inlineCard", attrs: {url: "https://facilitron-pr-1924.facilitron.com/x"}}]
+      else . end) | .fields.summary = $t' "$STUB/bug.json" > "$STUB/mention.json"
+  MOUT="$(PATH="$STUB:$PATH" RUBRIC_STUB_JSON="$STUB/mention.json" bash "$CLI" --key SR-4)"
+  [[ "$(jq -r '[.verdict, (.issues | join(";"))] | join(",")' <<<"$MOUT")" == "high: actionable,Warning: Expected is TBD. Move the ticket to Clarification and tag the PM, rather than guess." ]] \
+    || fail "--key reads a Jira mention and a smart link (got: $(jq -c . <<<"$MOUT"))"
+  pass "ADF: the PR line becomes three panels, and a Bug and a Dev Bug round-trip through --key"
 fi
 
 echo "rubric smoke: $PASS checks passed"

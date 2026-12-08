@@ -8,7 +8,7 @@
 
 ## Pilot types
 
-Since rubric-version 5, `product`, `engineering`, `bug`, `data` and `spike` tickets follow the pilot
+Since rubric-version 5, `product`, `engineering`, `data` and `spike` tickets follow the pilot
 template, [tools/ticket/pilot-template.md](../../../tools/ticket/pilot-template.md), instead of the base
 template below. Copy its shape exactly:
 
@@ -24,7 +24,9 @@ template below. Copy its shape exactly:
 - `engineering`: the template above is the brief, attached as `<KEY>-engineering.md`; the description is the
   people summary (`**Done:**`, `**Intent:**`, `**Stakeholder:**`, `### Problem`, `### Scope`,
   `### Acceptance criteria`, and the line pointing to the attached engineering file).
-- `product`, `bug`, `data`, `spike`: the template above is the description.
+- `product`, `data`, `spike`: the template above is the description.
+- A bug follows neither this shape nor the base template: it is QA's bug template, the "Bug tickets" section of
+  [tools/ticket/pilot-template.md](../../../tools/ticket/pilot-template.md) (rubric-version 6).
 - The `Destination repo:` line described below is part of the base template, not the pilot template. How
   Scout routes a pilot ticket is tron-os's to settle (MD-3403); until then a pilot ticket's `Repo:` is its
   repository signal, and a product ticket has none before kickoff (pilot rule 4).
