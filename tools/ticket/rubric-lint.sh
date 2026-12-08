@@ -115,8 +115,9 @@ if [ -n "$KEY" ]; then
     if rb_is_pilot_type "$(rb_type "$TEXT")" || [ "$(rb_type "$TEXT")" = bug ] || [ -n "$BUG_HINT" ]; then
       # A pilot ticket or a bug needs its shape back (the fenced header, ## sections, table rows),
       # the way Baton's adfToMarkdown reads it.
-      # A bug also reads Jira's mention and smart-link nodes (a tagged PM, a pasted
-      # URL); a pilot ticket reads exactly what it did before (MD-3431, AC3).
+      # A bug also reads Jira's mention, smart-link and media nodes (a tagged PM, a pasted
+      # URL, a pasted screenshot); a pilot ticket reads exactly what it did before
+      # (MD-3431, AC3).
       IS_BUG=false
       { [ "$(rb_type "$TEXT")" = bug ] || [ -n "$BUG_HINT" ]; } && IS_BUG=true
       TEXT="$(printf '%s' "$RAW" | jq -r --argjson bug "$IS_BUG" '
@@ -124,6 +125,7 @@ if [ -n "$KEY" ]; then
           elif .type == "hardBreak" then "\n"
           elif $bug and .type == "mention" then (.attrs.text // "@")
           elif $bug and .type == "inlineCard" then (.attrs.url // "")
+          elif $bug and (.type == "media" or .type == "mediaInline") then "(embedded file: " + (.attrs.alt // .attrs.id // "image") + ")"
           elif (.text | type) == "string" then .text
           else ((.content // []) | map(inl) | join("")) end;
         def blk: if .type == "codeBlock" then "```\n" + inl + "\n```"

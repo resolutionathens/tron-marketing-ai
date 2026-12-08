@@ -795,6 +795,13 @@ done
   || fail "a PM whose name starts with PM still counts"
 pass "Expected TBD with a named PM is accepted, alone it is not"
 
+# The Jira issue type is the board the bug is on (the hint): a mismatch is a misfiled bug.
+[[ "$(rb_verdict "$BUG" 0 created "$BUG_TITLE" dev-bug)" == "medium: routable but thin" ]] || fail "a production Bug filed as an SR Dev Bug → medium"
+[[ "$(rb_missing "$BUG" 0 created "$BUG_TITLE" dev-bug)" == *"filed as a Dev Bug, but its description makes it a Bug, which belongs in BUGS as an Issue"* ]]   || fail "the misfiled Bug names BUGS"
+[[ "$(rb_verdict "$DEVBUG" 0 created "$DEVBUG_TITLE" bug)" == "medium: routable but thin" ]] || fail "a Dev Bug filed as a BUGS Issue → medium"
+[[ "$(rb_verdict "$BUG" 0 created "$BUG_TITLE" bug)" == "high: actionable" && "$(rb_verdict "$DEVBUG" 0 created "$DEVBUG_TITLE" dev-bug)" == "high: actionable" ]]   || fail "a bug on its own board stays high"
+pass "a bug filed on the other variant's board is held at medium"
+
 # Each variant's own fields, and the rules that keep one variant per ticket.
 bug_missing_has "$(printf '%s\n' "$BUG" | grep -v '^Reported by')" "$BUG_TITLE" 'section:Reported by' || fail "a Bug needs Reported by"
 bug_missing_has "$(printf '%s\n' "$BUG" | grep -v '^Also on staging')" "$BUG_TITLE" 'section:Also on staging' || fail "a Bug needs Also on staging"
@@ -915,6 +922,25 @@ if [ -z "$ADF_SKIPPED" ]; then
   MOUT="$(PATH="$STUB:$PATH" RUBRIC_STUB_JSON="$STUB/mention.json" bash "$CLI" --key SR-4)"
   [[ "$(jq -r '[.verdict, (.issues | join(";"))] | join(",")' <<<"$MOUT")" == "high: actionable,Warning: Expected is TBD. Move the ticket to Clarification and tag the PM, rather than guess." ]] \
     || fail "--key reads a Jira mention and a smart link (got: $(jq -c . <<<"$MOUT"))"
+  # A screenshot pasted under Evidence: is a media node: it is evidence.
+  jq --arg t "$DEVBUG_TITLE" '(.fields.description.content) |= (map(
+      if (.content[0].text? // "" | startswith("Evidence:")) then [{type: "paragraph", content: [{type: "text", text: "Evidence:"}]},
+        {type: "mediaSingle", attrs: {layout: "center"}, content: [{type: "media", attrs: {type: "file", id: "abc-123", collection: "x"}}]}]
+      else [.] end) | add) | .fields.summary = $t' "$STUB/bug.json" > "$STUB/media.json"
+  [[ "$(jq '[.. | objects | select(.type == "media")] | length' "$STUB/media.json")" == 1 ]] || fail "the media fixture has its screenshot"
+  MDOUT="$(PATH="$STUB:$PATH" RUBRIC_STUB_JSON="$STUB/media.json" bash "$CLI" --key SR-5)"
+  [[ "$(jq -r '[.verdict, (.missing.section | join("+"))] | join(",")' <<<"$MDOUT")" == "high: actionable," ]] \
+    || fail "--key counts a pasted screenshot as Evidence (got: $(jq -c . <<<"$MDOUT"))"
+  jq '(.fields.description.content) |= map(select((.type == "mediaSingle") | not))' "$STUB/media.json" > "$STUB/nomedia.json"
+  NMOUT="$(PATH="$STUB:$PATH" RUBRIC_STUB_JSON="$STUB/nomedia.json" bash "$CLI" --key SR-5)"
+  [[ "$(jq -r '.missing.section | index("Evidence")' <<<"$NMOUT")" != null ]] || fail "--key still reports an empty Evidence (got: $(jq -c . <<<"$NMOUT"))"
+  # The Jira issue type is the board: a bug whose description names the other variant is misfiled.
+  jq '.fields.issuetype.name = "Issue"' "$STUB/media.json" > "$STUB/misfiled.json"
+  MFOUT="$(PATH="$STUB:$PATH" RUBRIC_STUB_JSON="$STUB/misfiled.json" bash "$CLI" --key BUGS-6)"
+  [[ "$(jq -r '[.verdict, .variant] | join(",")' <<<"$MFOUT")" == "medium: routable but thin,dev-bug" ]] \
+    || fail "--key holds a Dev Bug filed as a BUGS Issue at medium (got: $(jq -c . <<<"$MFOUT"))"
+  [[ "$(jq -r '.issues | join(";")' <<<"$MFOUT")" == *"filed as a Bug, but its description makes it a Dev Bug, which belongs in SR as a Dev Bug"* ]] \
+    || fail "--key names the misfiled board (got: $(jq -c .issues <<<"$MFOUT"))"
   pass "ADF: the PR line becomes three panels, and a Bug and a Dev Bug round-trip through --key"
 fi
 
