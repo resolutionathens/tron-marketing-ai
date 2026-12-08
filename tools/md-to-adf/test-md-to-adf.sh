@@ -101,6 +101,12 @@ out="$(printf 'PR: https://github.com/x/y/pull/7 Test Branch: https://facilitron
 out="$(printf '**PR:** done\n**Test Branch:** none\n**Branch:** b\n' | panels)"
 [ "$out" = "note=strong:PR:|: |:done info=strong:Test Branch:|: |:none success=strong:Branch:|: |:b" ] \
   && ok "top fields: bold labels on three lines" || bad "top fields: three-line form (got: $out)"
+out="$(printf 'PR: a   Test Branch: b   Branch: c\nThe body starts here.\n' | panels)"
+[ "$out" = "note=strong:PR:|: |:a info=strong:Test Branch:|: |:b success=strong:Branch:|: |:c paragraph" ] \
+  && ok "top fields: a line straight under them stays out of the Branch panel" || bad "top fields: prose joined the Branch panel (got: $out)"
+out="$(printf '**PR:** a\n**Test Branch:** b\n**Branch:** c\nThe body starts here.\n' | panels)"
+[ "$out" = "note=strong:PR:|: |:a info=strong:Test Branch:|: |:b success=strong:Branch:|: |:c paragraph" ] \
+  && ok "top fields: the three-line form keeps the next line out too" || bad "top fields: three-line form took the next line (got: $out)"
 out="$(printf 'PR review: Test Branch: is not it\n\nSee PR: 7, Test Branch: x, Branch: y\n\n```\nPR: a Test Branch: b Branch: c\n```\n' | panels)"
 [ "$out" = "paragraph paragraph codeBlock" ] && ok "top fields: other lines and code blocks stay as they are" || bad "top fields: converted a line it should not (got: $out)"
 

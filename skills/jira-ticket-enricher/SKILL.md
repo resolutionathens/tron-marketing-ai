@@ -77,7 +77,8 @@ These are written in the pilot template, [`tools/ticket/pilot-template.md`](../.
 
 A bug (a BUGS Issue, an SR Dev Bug, or a ticket that reports one) is written in QA's bug template, the "Bug tickets" section of [`tools/ticket/pilot-template.md`](../../tools/ticket/pilot-template.md), as "How the plugin files a bug" there says: no metadata header and no Stakeholder; the PR line, then `Environment: …`, the core fields, and one variant's divider and fields, with a blank line between fields.
 
-- **The variant follows where it was found.** On PROD it is a Bug, which belongs in BUGS; on a PR, dev or stage a Dev Bug, which belongs in SR. A bug in the wrong project: say so and offer `tron:create-ticket` to file it in the right one. Never move it yourself.
+- **The variant follows where it was found.** On PROD it is a Bug, which belongs in BUGS; on a PR, dev or stage a Dev Bug, which belongs in SR.
+- **Rewrite only a BUGS Issue or an SR Dev Bug (or Bug) in place.** The live lint grades a ticket by its Jira issue type, so a bug filed as anything else (an MD Task, a Story) would not grade as a bug after the rewrite. Say so, and offer `tron:create-ticket` to file it as a Bug or a Dev Bug that links the old ticket. Never move or retype it yourself.
 - **The title is the summary**, in the form `[FE|BE] Area > Page: symptom`. When the summary isn't, propose one and change it (`acli jira workitem edit --key <KEY> --summary "…" --yes`) only after the user confirms.
 - **Priority:** keep the ticket's own. When a source gives a different one, set it after the user confirms: `bash "$TICKET_DIR/file-bug.sh" priority <KEY> <Priority>`. A ticket with none gets Medium.
 - **Expected** is never guessed: `Expected TBD — @<PM>` when nobody knows. **Release blocker** is never set or answered: a person decides. Leave the status as it is.

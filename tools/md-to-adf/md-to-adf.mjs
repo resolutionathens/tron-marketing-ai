@@ -56,6 +56,23 @@ if (filePath) {
 } else {
   md = fs.readFileSync(0, 'utf8'); // fd 0 = stdin
 }
+// The top fields line (or its three-line form) is its own paragraph: a line of prose
+// straight under it would otherwise join it and land in the Branch panel below.
+function separateTopFields(text) {
+  const lines = text.split('\n');
+  const label = (line, name) => new RegExp(`^\\s*(\\*\\*)?${name}:`).test(line);
+  let fence = false;
+  for (let i = 0; i < lines.length; i++) {
+    if (/^\s*(```|~~~)/.test(lines[i])) fence = !fence;
+    if (fence || !label(lines[i], 'PR')) continue;
+    let end = -1;
+    if (/\sTest Branch:.*\sBranch:/.test(lines[i])) end = i;
+    else if (label(lines[i + 1] || '', 'Test Branch') && label(lines[i + 2] || '', 'Branch')) end = i + 2;
+    if (end >= 0 && end + 1 < lines.length && lines[end + 1].trim() !== '') lines.splice(end + 1, 0, '');
+  }
+  return lines.join('\n');
+}
+md = separateTopFields(md);
 const adf = markdownToAdf(md, { preset });
 
 // Flatten `blockQuote` nodes. They are valid ADF per the Atlassian spec, but the `acli`

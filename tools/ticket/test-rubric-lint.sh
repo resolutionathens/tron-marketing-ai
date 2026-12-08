@@ -787,6 +787,12 @@ TBD="$(printf '%s\n' "$DEVBUG" | sed 's/^Expected: .*/Expected: TBD — @Olga Br
 [[ "$(rb_missing "$TBD" 0 created "$DEVBUG_TITLE")" == *"warning:Expected is TBD"* ]] || fail "Expected TBD warns to move it to Clarification"
 TBD_ALONE="$(printf '%s\n' "$DEVBUG" | sed 's/^Expected: .*/Expected: TBD/')"
 [[ "$(bug_verdict "$TBD_ALONE" "$DEVBUG_TITLE")" == "low: needs enrichment" ]] || fail "Expected TBD with no PM → low"
+for stub in 'TBD — @<PM>' 'TBD — @PM' 'TBD @PM.' 'TBD — @ Olga'; do
+  T="$(printf '%s\n' "$DEVBUG" | sed "s/^Expected: .*/Expected: $stub/")"
+  [[ "$(bug_verdict "$T" "$DEVBUG_TITLE")" == "low: needs enrichment" ]] || fail "Expected '$stub' names no PM → low"
+done
+[[ "$(bug_verdict "$(printf '%s\n' "$DEVBUG" | sed 's/^Expected: .*/Expected: TBD @PMcGuire/')" "$DEVBUG_TITLE")" == "high: actionable" ]] \
+  || fail "a PM whose name starts with PM still counts"
 pass "Expected TBD with a named PM is accepted, alone it is not"
 
 # Each variant's own fields, and the rules that keep one variant per ticket.
