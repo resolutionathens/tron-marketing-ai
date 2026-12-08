@@ -87,8 +87,10 @@ if [ -n "$KEY" ]; then
     "") ;;
     *) export RB_BUG_SHAPE=0 ;;
   esac
-  # The project is the other half of a bug's board (rubric-lib.sh, rb_bug_missing).
-  [ -z "$BUG_HINT" ] || export RB_BUG_PROJECT="${KEY%%-*}"
+  # The project is the other half of a bug's board (rubric-lib.sh, rb_bug_missing). Take it
+  # from the key Jira returns: an old key still resolves after the issue moves.
+  CUR_KEY="$(printf '%s' "$RAW" | jq -r '.key // ""')"; [ -n "$CUR_KEY" ] || CUR_KEY="$KEY"
+  [ -z "$BUG_HINT" ] || export RB_BUG_PROJECT="${CUR_KEY%%-*}"
   [ -n "$STATUS" ] || STATUS="$(printf '%s' "$RAW" | jq -r '.fields.status.name // ""')"
   # The pilot brief: the newest attachment named exactly <KEY>-engineering.md
   # (pilot-template.md, "Where it lives"). Any other attachment is ignored.

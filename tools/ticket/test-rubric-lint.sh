@@ -934,6 +934,10 @@ if [ -z "$ADF_SKIPPED" ]; then
   # A Dev Bug outside SR is misfiled even though its issue type is right.
   MPOUT="$(PATH="$STUB:$PATH" RUBRIC_STUB_JSON="$STUB/bug.json" bash "$CLI" --key MD-9)"
   [[ "$(jq -r '.verdict' <<<"$MPOUT")" == "medium: routable but thin" ]] || fail "--key holds a Dev Bug in MD at medium (got: $(jq -c . <<<"$MPOUT"))"
+  # An old MD key that Jira resolves to the bug's current SR key is on its board.
+  jq '.key = "SR-9"' "$STUB/bug.json" > "$STUB/moved.json"
+  MVOUT="$(PATH="$STUB:$PATH" RUBRIC_STUB_JSON="$STUB/moved.json" bash "$CLI" --key MD-9)"
+  [[ "$(jq -r '.verdict' <<<"$MVOUT")" == "high: actionable" ]] || fail "--key takes the project from the key Jira returns (got: $(jq -c . <<<"$MVOUT"))"
   # A screenshot pasted under Evidence: is a media node: it is evidence.
   jq --arg t "$DEVBUG_TITLE" '(.fields.description.content) |= (map(
       if (.content[0].text? // "" | startswith("Evidence:")) then [{type: "paragraph", content: [{type: "text", text: "Evidence:"}]},
