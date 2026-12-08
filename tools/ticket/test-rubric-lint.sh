@@ -787,7 +787,7 @@ TBD="$(printf '%s\n' "$DEVBUG" | sed 's/^Expected: .*/Expected: TBD — @Olga Br
 [[ "$(rb_missing "$TBD" 0 created "$DEVBUG_TITLE")" == *"warning:Expected is TBD"* ]] || fail "Expected TBD warns to move it to Clarification"
 TBD_ALONE="$(printf '%s\n' "$DEVBUG" | sed 's/^Expected: .*/Expected: TBD/')"
 [[ "$(bug_verdict "$TBD_ALONE" "$DEVBUG_TITLE")" == "low: needs enrichment" ]] || fail "Expected TBD with no PM → low"
-for stub in 'TBD — @<PM>' 'TBD — @PM' 'TBD @PM.' 'TBD — @ Olga'; do
+for stub in 'TBD — @<PM>' 'TBD — @PM' 'TBD @PM.' 'TBD — @ Olga' 'TBD — @pm' 'TBD — contact qa@example.com'; do
   T="$(printf '%s\n' "$DEVBUG" | sed "s/^Expected: .*/Expected: $stub/")"
   [[ "$(bug_verdict "$T" "$DEVBUG_TITLE")" == "low: needs enrichment" ]] || fail "Expected '$stub' names no PM → low"
 done

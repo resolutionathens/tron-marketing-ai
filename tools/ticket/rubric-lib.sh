@@ -725,9 +725,10 @@ rb_bug_missing() {
   expected="$(rb_bug_value "$f" Expected || true)"
   if printf '%s' "$expected" | grep -iqE '^tbd([^a-z]|$)'; then
     # "Expected TBD — @PM": unknown, and the PM who decides is named (QA's rule). The
-    # template's own "@PM" or an "@<PM>" stub names nobody.
-    if printf '%s' "$expected" | grep -qE '@[[:alnum:]]' \
-      && ! printf '%s' "$expected" | grep -qE '@PM([^[:alnum:]]|$)'; then
+    # mention stands alone (an email address is not one); the template's own "@PM", in
+    # any case, or an "@<PM>" stub names nobody.
+    if printf '%s' "$expected" | grep -qE '(^|[[:space:](])@[[:alnum:]]' \
+      && ! printf '%s' "$expected" | grep -qiE '(^|[[:space:](])@pm([^[:alnum:]]|$)'; then
       printf 'warning:Expected is TBD. Move the ticket to Clarification and tag the PM, rather than guess.\n'
     else
       printf 'spine:Expected\n'

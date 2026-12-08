@@ -61,12 +61,18 @@ if (filePath) {
 function separateTopFields(text) {
   const lines = text.split('\n');
   const label = (line, name) => new RegExp(`^\\s*(\\*\\*)?${name}:`).test(line);
-  let fence = false;
+  let fence = null; // the open fence's marker, e.g. "```" or "~~~~"
   for (let i = 0; i < lines.length; i++) {
-    if (/^\s*(```|~~~)/.test(lines[i])) fence = !fence;
+    const marker = /^\s*(`{3,}|~{3,})/.exec(lines[i]);
+    if (marker) {
+      const m = marker[1];
+      if (!fence) fence = m;
+      else if (m[0] === fence[0] && m.length >= fence.length && lines[i].trim() === m) fence = null;
+      continue;
+    }
     if (fence || !label(lines[i], 'PR')) continue;
     let end = -1;
-    if (/\sTest Branch:.*\sBranch:/.test(lines[i])) end = i;
+    if (/\s(\*\*)?Test Branch:.*\s(\*\*)?Branch:/.test(lines[i])) end = i;
     else if (label(lines[i + 1] || '', 'Test Branch') && label(lines[i + 2] || '', 'Branch')) end = i + 2;
     if (end >= 0 && end + 1 < lines.length && lines[end + 1].trim() !== '') lines.splice(end + 1, 0, '');
   }

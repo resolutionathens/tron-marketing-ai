@@ -107,6 +107,12 @@ out="$(printf 'PR: a   Test Branch: b   Branch: c\nThe body starts here.\n' | pa
 out="$(printf '**PR:** a\n**Test Branch:** b\n**Branch:** c\nThe body starts here.\n' | panels)"
 [ "$out" = "note=strong:PR:|: |:a info=strong:Test Branch:|: |:b success=strong:Branch:|: |:c paragraph" ] \
   && ok "top fields: the three-line form keeps the next line out too" || bad "top fields: three-line form took the next line (got: $out)"
+out="$(printf '**PR:** a **Test Branch:** b **Branch:** c\nThe body starts here.\n' | panels)"
+[ "$out" = "note=strong:PR:|: |:a info=strong:Test Branch:|: |:b success=strong:Branch:|: |:c paragraph" ] \
+  && ok "top fields: bold labels on one line keep the next line out too" || bad "top fields: bold one-line form took the next line (got: $out)"
+out="$(printf '~~~\n```\nPR: a Test Branch: b Branch: c\nnext\n~~~\n' | node "$CLI" | node -e 'let d="";process.stdin.on("data",c=>d+=c).on("end",()=>console.log(JSON.stringify(JSON.parse(d).content[0].content[0].text)))')"
+[ "$out" = '"```\nPR: a Test Branch: b Branch: c\nnext"' ] \
+  && ok "top fields: a fenced code sample stays as written" || bad "top fields: changed a fenced code sample (got: $out)"
 out="$(printf 'PR review: Test Branch: is not it\n\nSee PR: 7, Test Branch: x, Branch: y\n\n```\nPR: a Test Branch: b Branch: c\n```\n' | panels)"
 [ "$out" = "paragraph paragraph codeBlock" ] && ok "top fields: other lines and code blocks stay as they are" || bad "top fields: converted a line it should not (got: $out)"
 
