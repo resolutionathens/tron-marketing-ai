@@ -100,7 +100,7 @@ release statuses are review too.
 | ----------------------------- | -------------------------------------------------------------------------------------- |
 | `none: needs human direction` | None of Steps to reproduce, Actual and Expected                                        |
 | `low: needs enrichment`       | One of them is missing (an unfilled `1.` is no step; `Expected TBD` needs `@PM`)     |
-| `medium: routable but thin`   | Title, Environment, URL, Role & account, Pre-conditions & test data, the expected result's Source or Evidence missing; for a Bug, Reported by or Also on staging (and Impact from review on); for a Dev Bug, Found in or Also on master / prod; with `--key`, the bug is on the other variant's board (a Bug filed as an SR Dev Bug, a Dev Bug filed as a BUGS Issue); or a rule is broken |
+| `medium: routable but thin`   | Title, Environment, URL, Role & account, Pre-conditions & test data, the expected result's Source or Evidence missing; for a Bug, Reported by or Also on staging (and Impact from review on); for a Dev Bug, Found in or Also on master / prod; with `--key`, the bug is not on its board (a Bug belongs in BUGS as an Issue, a Dev Bug in SR as a Dev Bug or Bug); or a rule is broken |
 | `high: actionable`            | Everything above is present and no rule is broken                                      |
 
 The rules (`issues`): the title is in the `[FE|BE] Area > Page: symptom` form (`[FE/BE]` for both);

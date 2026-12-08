@@ -113,6 +113,9 @@ out="$(printf '**PR:** a **Test Branch:** b **Branch:** c\nThe body starts here.
 out="$(printf '~~~\n```\nPR: a Test Branch: b Branch: c\nnext\n~~~\n' | node "$CLI" | node -e 'let d="";process.stdin.on("data",c=>d+=c).on("end",()=>console.log(JSON.stringify(JSON.parse(d).content[0].content[0].text)))')"
 [ "$out" = '"```\nPR: a Test Branch: b Branch: c\nnext"' ] \
   && ok "top fields: a fenced code sample stays as written" || bad "top fields: changed a fenced code sample (got: $out)"
+out="$(printf 'PR: [Fix Test Branch: label](https://x/pr/1) Test Branch: b Branch: c\n' | panels)"
+[ "$out" = "note=strong:PR:|: |link:Fix Test Branch: label info=strong:Test Branch:|: |:b success=strong:Branch:|: |:c" ] \
+  && ok "top fields: a label inside link text is no field" || bad "top fields: split inside link text (got: $out)"
 out="$(printf 'PR review: Test Branch: is not it\n\nSee PR: 7, Test Branch: x, Branch: y\n\n```\nPR: a Test Branch: b Branch: c\n```\n' | panels)"
 [ "$out" = "paragraph paragraph codeBlock" ] && ok "top fields: other lines and code blocks stay as they are" || bad "top fields: converted a line it should not (got: $out)"
 
