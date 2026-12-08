@@ -2,7 +2,7 @@
 name: ticket-lint
 model: sonnet
 effort: low
-description: "Self-assess a Jira ticket (or a whole board) against the shared ticket rubric and report the gaps in plain language, including the verdict Scout triage would give it. Product, engineering, bug, data and spike tickets are checked against the Ticketing pilot template for their Jira stage (the <KEY>-engineering.md brief when attached), naming each missing field or section (Stakeholder, Engineer, section 3. Pages & Roles). Use for 'lint this ticket', 'is MD-1234 good enough', 'why can't triage scope my ticket', or the bulk 'lint my board' / 'which of my tickets are too thin'. Read-only: it reports gaps and offers to hand thin tickets to tron:jira-source-discovery / tron:jira-ticket-enricher or tron:create-ticket; it does not edit tickets itself."
+description: "Self-assess a Jira ticket (or a whole board) against the shared ticket rubric and report the gaps in plain language, including the verdict Scout triage would give it. Product, engineering, data and spike tickets are checked against the Ticketing pilot template for their Jira stage (the <KEY>-engineering.md brief when attached) and bug tickets against QA's bug template (Bug or Dev Bug), naming each missing field or section (Stakeholder, Engineer, section 3. Pages & Roles). Use for 'lint this ticket', 'is MD-1234 good enough', 'why can't triage scope my ticket', or the bulk 'lint my board' / 'which of my tickets are too thin'. Read-only: it reports gaps and offers to hand thin tickets to tron:jira-source-discovery / tron:jira-ticket-enricher or tron:create-ticket; it does not edit tickets itself."
 allowed-tools:
   - Bash
   - Read
@@ -37,10 +37,11 @@ The rubric, markers, and verdict ladder live in one file:
 the deterministic `tools/ticket/rubric-lint.sh`, so its verdict matches what triage and `tron:create-ticket`
 compute for the same ticket.
 
-Product, engineering, bug, data and spike tickets are checked against the pilot template
+Product, engineering, data and spike tickets are checked against the pilot template
 ([tools/ticket/pilot-template.md](../../tools/ticket/pilot-template.md)) for the stage their Jira status maps
 to: created (Backlog, To Do), ready (Ready to Develop), kickoff (In Progress, In Development), review (Dev
-Review, In Review, QA, Done). For an engineering ticket, the script reads the newest `<KEY>-engineering.md`
+Review, In Review, QA, Done). A bug (a BUGS Issue, an SR Dev Bug, a `Type: bug` ticket, or a draft with the
+template's fields) is checked against QA's bug template, the "Bug tickets" section of the same file. For an engineering ticket, the script reads the newest `<KEY>-engineering.md`
 attachment (the brief) instead of the description; that needs `ATLASSIAN_EMAIL` and `JIRA_API_TOKEN`.
 
 ## Fast path (scripted)
@@ -91,6 +92,10 @@ Translate the JSON into what the owner should do. For a single ticket:
     `Intent:` (the desired user or system outcome). Flag either only as advisory: on a design, content,
     campaign-asset or cms ticket an absent or placeholder `Intent:` never lowers an otherwise actionable
     verdict.
+- For a **bug** (`template: "bug"`), say whether it is a Bug or a Dev Bug (`variant`), then name each missing
+  field as the JSON gives it ("Add `Steps to reproduce:`", "Add the expected result's source") and read out
+  each `issues` line: a title not in the `[FE|BE] Area > Page: symptom` form, an empty template line, an
+  Environment that disagrees with the variant. A bug has no Stakeholder or metadata header; never ask for one.
 - For a **pilot ticket** (`template: "pilot"`), say which stage it was checked at and why ("In Progress, so
   kickoff"), then name every missing field and section exactly as the JSON gives it: "Add `Stakeholder:`
   (who decides; ask them, don't guess)", "Add `Engineer:`", "Add `## 3. Pages & Roles`". `Intent:` and

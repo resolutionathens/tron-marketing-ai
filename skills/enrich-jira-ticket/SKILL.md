@@ -53,7 +53,7 @@ Delegate to `tron:jira-source-discovery` via the Skill tool with the ticket key(
 
 ### 2. Enrich the ticket
 
-Pass the discovered sources to `tron:jira-ticket-enricher` via the Skill tool. This drafts the enriched description, self-checks against the rubric, converts to ADF, and writes to Jira. Product, engineering, bug, data and spike tickets are written in the pilot template ([tools/ticket/pilot-template.md](../../tools/ticket/pilot-template.md)); an engineering ticket's brief goes in its `<KEY>-engineering.md` attachment. The enricher asks for a missing Stakeholder rather than inferring one.
+Pass the discovered sources to `tron:jira-ticket-enricher` via the Skill tool. This drafts the enriched description, self-checks against the rubric, converts to ADF, and writes to Jira. Product, engineering, data and spike tickets are written in the pilot template ([tools/ticket/pilot-template.md](../../tools/ticket/pilot-template.md)), and bug tickets in QA's bug template in the same file; an engineering ticket's brief goes in its `<KEY>-engineering.md` attachment. The enricher asks for a missing Stakeholder rather than inferring one.
 
 ### 3. Verify
 

@@ -8,7 +8,7 @@ fallback:
   stage_skips:
     - stage: "Self-check against rubric"
       skip_when: "User confirms the draft is complete and accurate"
-description: "Take a Jira ticket with its discovered sources and write an enriched, implementation-ready description, using the shared ticket rubric to produce machine-readable markers; product, engineering, bug, data and spike tickets are written in the Ticketing pilot template (an engineering ticket's brief as its <KEY>-engineering.md attachment), and the self-check names each missing pilot field for the ticket's stage. Use after tron:jira-source-discovery has gathered the context: 'write the enriched description for MD-1234', 'draft the ticket from these sources'. Jira-write skill — it edits ticket descriptions only after the user confirms."
+description: "Take a Jira ticket with its discovered sources and write an enriched, implementation-ready description, using the shared ticket rubric to produce machine-readable markers; product, engineering, data and spike tickets are written in the Ticketing pilot template (an engineering ticket's brief as its <KEY>-engineering.md attachment), bug tickets in QA's bug template (Bug or Dev Bug, with Priority and Environment), and the self-check names each missing pilot or bug field for the ticket's stage. Use after tron:jira-source-discovery has gathered the context: 'write the enriched description for MD-1234', 'draft the ticket from these sources'. Jira-write skill — it edits ticket descriptions only after the user confirms."
 allowed-tools:
   - Bash
   - Read
@@ -65,13 +65,22 @@ When the destination repo is known, also emit the `Destination repo:` line under
 
 The rubric itself is the shared [`tools/ticket/ticket-rubric.md`](../../tools/ticket/ticket-rubric.md) — the single source of truth for the spine, the per-type section markers, and the verdict ladder.
 
-#### Pilot types: product, engineering, bug, data, spike
+#### Pilot types: product, engineering, data, spike
 
-These are written in the pilot template, [`tools/ticket/pilot-template.md`](../../tools/ticket/pilot-template.md) (rubric-version 5), not the marker shape: the fenced metadata header (with `Stakeholder`, `Engineer` and criteria numbered `AC1`, `AC2`…), then sections `## 1. Problem` to `## 7. Change log`, with the sections the type needs. The "Pilot types" section of `reference/description-template.md` says what goes where.
+These are written in the pilot template, [`tools/ticket/pilot-template.md`](../../tools/ticket/pilot-template.md) (rubric-version 6), not the marker shape: the fenced metadata header (with `Stakeholder`, `Engineer` and criteria numbered `AC1`, `AC2`…), then sections `## 1. Problem` to `## 7. Change log`, with the sections the type needs. The "Pilot types" section of `reference/description-template.md` says what goes where.
 
 - **Stakeholder is never inferred.** Keep the ticket's existing `Stakeholder:` as written. If it has none, ask the user who decides and signs off, even when a source names someone; never take it from the reporter, the assignee or the parent. A ticket without one stays `low: needs enrichment`, and you say so.
 - **Engineering keeps two parts.** Write the whole template as `<KEY>-engineering.md` and attach it (step 3); the description stays the people summary. Leave a description product wrote as it is (pilot rule 5: kickoff fills in the brief, on the same ticket).
-- **Product, bug, data and spike** keep the whole template in the description. A product ticket names no `Repo`, `Affected paths` or code before kickoff.
+- **Product, data and spike** keep the whole template in the description. A product ticket names no `Repo`, `Affected paths` or code before kickoff.
+
+#### Bug tickets
+
+A bug (a BUGS Issue, an SR Dev Bug, or a ticket that reports one) is written in QA's bug template, the "Bug tickets" section of [`tools/ticket/pilot-template.md`](../../tools/ticket/pilot-template.md), as "How the plugin files a bug" there says: no metadata header and no Stakeholder; the PR line, then `Environment: …`, the core fields, and one variant's divider and fields, with a blank line between fields.
+
+- **The variant follows where it was found.** On PROD it is a Bug, which belongs in BUGS; on a PR, dev or stage a Dev Bug, which belongs in SR. A bug in the wrong project: say so and offer `tron:create-ticket` to file it in the right one. Never move it yourself.
+- **The title is the summary**, in the form `[FE|BE] Area > Page: symptom`. When the summary isn't, propose one and change it (`acli jira workitem edit --key <KEY> --summary "…" --yes`) only after the user confirms.
+- **Priority:** keep the ticket's own. When a source gives a different one, set it after the user confirms: `bash "$TICKET_DIR/file-bug.sh" priority <KEY> <Priority>`. A ticket with none gets Medium.
+- **Expected** is never guessed: `Expected TBD — @<PM>` when nobody knows. **Release blocker** is never set or answered: a person decides. Leave the status as it is.
 
 ### 2. Self-check against the rubric before writing
 
@@ -89,6 +98,8 @@ bash "$TICKET_DIR/rubric-lint.sh" --key <KEY> | jq '{verdict, stage, source, mis
 ```
 
 ### 3. Convert to ADF and update Jira
+
+The description of every type starts with the PR line (`PR: …   Test Branch: …   Branch: …`), which md-to-adf turns into the three colored panels. Carry over the ticket's existing PR, Test Branch and Branch values exactly; never drop or blank them, since engineering fills them in.
 
 ```bash
 ADF="${CLAUDE_PLUGIN_ROOT:-$CLAUDE_SKILL_DIR/../..}/tools/md-to-adf/md-to-adf.mjs"

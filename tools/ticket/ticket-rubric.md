@@ -1,8 +1,9 @@
-# Ticket rubric — the shared spec (rubric-version: 5)
+# Ticket rubric — the shared spec (rubric-version: 6)
 
 ## Contents
 
 - [Pilot types (rubric-version 5)](#pilot-types-rubric-version-5)
+- [Bug tickets (rubric-version 6)](#bug-tickets-rubric-version-6)
 - [Why machine-readable markers](#why-machine-readable-markers)
 - [Marker syntax](#marker-syntax)
 - [The spine (every ticket)](#the-spine-every-ticket)
@@ -12,9 +13,10 @@
 - [Adding a work type later](#adding-a-work-type-later)
 
 **Engineering and product tickets use the pilot template.** Since rubric-version 5 (MD-3405), a ticket whose
-`Type:` is `product`, `engineering`, `bug`, `data` or `spike` is written and graded against
+`Type:` is `product`, `engineering`, `data` or `spike` is written and graded against
 [pilot-template.md](pilot-template.md), the canonical copy of the Ticketing pilot template. See
-[Pilot types](#pilot-types-rubric-version-5) below for how `rubric-lint.sh` grades them. Everything else
+[Pilot types](#pilot-types-rubric-version-5) below for how `rubric-lint.sh` grades them. Since rubric-version 6 a
+bug follows QA's bug template instead: see [Bug tickets](#bug-tickets-rubric-version-6). Everything else
 in this file (the marker spine, the work-type sections) applies to `design`, `content`, `campaign-asset`
 and `cms` tickets, which grade exactly as they did in version 4.
 
@@ -37,7 +39,7 @@ sibling is the regression net.
 
 ## Pilot types (rubric-version 5)
 
-`product`, `engineering`, `bug`, `data` and `spike` follow [pilot-template.md](pilot-template.md): a fenced
+`product`, `engineering`, `data` and `spike` follow [pilot-template.md](pilot-template.md): a fenced
 metadata header, then sections `## 1. Problem` to `## 7. Change log`. An engineering ticket's description is
 for people, and its brief (the whole template) is the attachment `<KEY>-engineering.md`; a product ticket's
 whole template is its description until kickoff. `rubric-lint.sh --key` grades the newest
@@ -53,7 +55,7 @@ A pilot ticket is graded for its **stage**, which comes from its Jira status (`-
 | kickoff | In Progress, In Development     | `Repo` (validated as above; a summary `PREFIX:` stands in for a missing one) and `Affected paths` (not for `Deliverable type: research`); section 7, the change log (not for a spike) |
 | review  | Dev Review, In Review, QA, Done | nothing more                                                                 |
 
-The sections each type needs from ready on: `bug` 1, 3, 4, 5; `data` 1, 2, 5; `spike` 1, 2, 6; `product`
+The sections each type needs from ready on: `data` 1, 2, 5; `spike` 1, 2, 6; `product`
 and `engineering` 1 to 6. Section 7 (the change log) is required once development starts, from kickoff,
 for every type but `spike`; Baton's check doesn't require it yet (SR-6185 brings it in line). A numbered
 criterion is read without its number, so `AC1 CI is green` is a command gate like `CI is green`. `Deliverable type`
@@ -75,10 +77,38 @@ names code (a file name or a call) only draws a warning.
 
 `rubric-lint.sh` reports pilot gaps by name: `missing.spine` and `missing.section` hold field names
 (`Stakeholder`, `Engineer`) and section names (`section 3. Pages & Roles`); broken rules and warnings go to
-`issues`; `missing.recommended` is empty. The JSON also carries `template` (`pilot` or `rubric`), `stage`
+`issues`; `missing.recommended` is empty. The JSON also carries `template` (`pilot`, `bug` or `rubric`), `stage`
 (null for a marker-rubric type) and `source` (`description`, `attachment:<KEY>-engineering.md`, `file` or
 `stdin`). Baton's `lib/ticket-rules/pilot.ts` mirrors these rules (SR-6185); Scout's vendored copy takes
 rubric-version 5 in MD-3403.
+
+## Bug tickets (rubric-version 6)
+
+Since rubric-version 6 (MD-3431) a bug follows QA's bug template ([pilot-template.md](pilot-template.md),
+"Bug tickets"): no metadata header, a title in the form `[FE|BE] Area > Page: symptom`, one field per line, and
+the fields of one variant, **Bug** (found on PROD, filed in BUGS as an Issue) or **Dev Bug** (found on a PR, dev or
+stage, filed in SR as a Dev Bug). `rubric-lint.sh` grades a ticket as a bug when it has `Type: bug`; when it has
+no `Type:` line and two or more of the template's fields; or, with `--key`, when its Jira issue type is Issue,
+Dev Bug or Bug. With `--key` a ticket of any other issue type is never a bug, whatever its fields.
+
+The title is `--summary` (the Jira summary with `--key`), else a `Title:` line. The variant comes from
+`Environment:` (Prod is a Bug; Staging, Dev or PR a Dev Bug), else from the variant's divider or fields, else from
+the Jira issue type. The stage comes from the Jira status as for a pilot ticket, and Fixed, Resolved and the
+release statuses are review too.
+
+| Verdict                       | Bug condition                                                                          |
+| ----------------------------- | -------------------------------------------------------------------------------------- |
+| `none: needs human direction` | None of Steps to reproduce, Actual and Expected                                        |
+| `low: needs enrichment`       | One of them is missing (an unfilled `1.` is no step; `Expected TBD` needs `@PM`)     |
+| `medium: routable but thin`   | Title, Environment, URL, Role & account, Pre-conditions & test data, the expected result's Source or Evidence missing; for a Bug, Reported by or Also on staging (and Impact from review on); for a Dev Bug, Found in or Also on master / prod; or a rule is broken |
+| `high: actionable`            | Everything above is present and no rule is broken                                      |
+
+The rules (`issues`): the title is in the `[FE|BE] Area > Page: symptom` form (`[FE/BE]` for both);
+Environment names Prod, Staging, Dev or PR and agrees with the variant's fields; the ticket has one variant's fields;
+no template line is left empty (an optional one says N/A or goes). `Expected TBD — @PM` is accepted with a warning
+to move the ticket to Clarification. In the JSON, `template` is `bug`, `variant` is `bug` or `dev-bug`, and
+`missing.spine` and `missing.section` hold the field names above. Baton (SR-6358) and Scout (MD-3432) take
+rubric-version 6 after this release.
 
 ## Why machine-readable markers
 
@@ -111,7 +141,7 @@ markers below are the contract, the prose around them is for the human.
 | Marker             | Meaning                                                        | Required |
 | ------------------ | ------------------------------------------------------------- | -------- |
 | `Done:`            | One line naming the concrete deliverable (definition of done) | yes      |
-| `Type:`            | `design` \| `content` \| `campaign-asset` \| `cms` here; `product` \| `engineering` \| `bug` \| `data` \| `spike` use the [pilot template](#pilot-types-rubric-version-5) | yes |
+| `Type:`            | `design` \| `content` \| `campaign-asset` \| `cms` here; `product` \| `engineering` \| `data` \| `spike` use the [pilot template](#pilot-types-rubric-version-5), `bug` the [bug template](#bug-tickets-rubric-version-6) | yes |
 | `Deliverable type:`| Fine-grained deliverable class (see table below)              | yes      |
 | `Context:`         | Link to the brief / Figma / folder / draft that grounds it    | yes      |
 | `Decision:`        | Due date, sign-off owner, and any hard constraints            | recommended |
@@ -248,8 +278,8 @@ achieve, rather than the implementation selected to achieve it.
 
 ## The template body
 
-For `product`, `engineering`, `bug`, `data` and `spike`, `tron:create-ticket` writes the
-[pilot template](pilot-template.md) instead. For the other types it writes this shape: the machine header
+For `product`, `engineering`, `data` and `spike`, `tron:create-ticket` writes the
+[pilot template](pilot-template.md) instead, and for `bug` QA's bug template. For the other types it writes this shape: the machine header
 (fenced marker block) first, then the human prose. Include only the section markers for the ticket's `Type`.
 The engineering examples below show the version 4 marker block; since version 5 the same markers sit in the
 pilot header, next to `Stakeholder`, `Engineer` and numbered criteria. Worked example of the version 4 shape:

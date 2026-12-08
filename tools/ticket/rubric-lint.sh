@@ -13,15 +13,19 @@
 #   echo "<desc>" | rubric-lint.sh [--summary S] # lint stdin
 #   ... [--stage created|ready|kickoff|review | --status "<Jira status>"]
 #
-# Pilot types (product, engineering, bug, data, spike) are graded against
+# Pilot types (product, engineering, data, spike) are graded against
 # pilot-template.md for their stage: from the Jira status with --key (or
-# --stage/--status), else created. With --key, the newest <KEY>-engineering.md
+# --stage/--status), else created. A bug is graded against QA's bug template
+# (pilot-template.md, "Bug tickets") the same way: a ticket with a Type: bug line or
+# the template's fields, or with --key a Jira issue type of Issue, Bug or Dev Bug.
+# Its title is --summary (the Jira summary with --key), else its Title: line. With --key, the newest <KEY>-engineering.md
 # attachment is the brief when there is one (needs ATLASSIAN_EMAIL + JIRA_API_TOKEN;
 # read from JIRA_BASE, default https://facilitron.atlassian.net).
 #
 # Output (stdout): one JSON object —
 #   {key, verdict, type, prefix_ok, missing:{spine,section,recommended}, issues, present,
-#    template, stage, source}
+#    template, stage, source, variant}   (template: pilot, bug or rubric; variant: bug,
+#    dev-bug or null)
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -39,7 +43,7 @@ rb_prefix_ok() {   # $1 = summary
   return 1
 }
 
-KEY="" FILE="" SUMMARY="" TEXT="" STAGE="" STATUS="" SOURCE=""
+KEY="" FILE="" SUMMARY="" TEXT="" STAGE="" STATUS="" SOURCE="" BUG_HINT=""
 # Each value-taking flag needs a value that is present and not itself a flag, so a
 # missing value fails deterministically instead of tripping `set -u` further down.
 need_val() {   # $1 = flag name, $2 = candidate value (may be unset)
@@ -71,9 +75,18 @@ command -v jq >/dev/null || { echo "rubric-lint: jq not on PATH (required for JS
 
 if [ -n "$KEY" ]; then
   command -v acli >/dev/null || { echo "rubric-lint: acli not on PATH" >&2; exit 3; }
-  RAW="$(acli jira workitem view "$KEY" --fields summary,description,status,attachment --json 2>/dev/null)" \
+  RAW="$(acli jira workitem view "$KEY" --fields summary,description,status,attachment,issuetype --json 2>/dev/null)" \
     || { echo "rubric-lint: acli view failed for $KEY" >&2; exit 4; }
   SUMMARY="$(printf '%s' "$RAW" | jq -r '.fields.summary // ""')"
+  # The Jira issue type names a bug's variant: Issue (BUGS) is a Bug, found on PROD;
+  # Dev Bug (SR) or Bug is a Dev Bug, found on a PR, dev or stage.
+  # Any other issue type is not a bug, whatever fields its description has.
+  case "$(printf '%s' "$RAW" | jq -r '.fields.issuetype.name // ""')" in
+    Issue) BUG_HINT=bug ;;
+    "Dev Bug"|Bug) BUG_HINT=dev-bug ;;
+    "") ;;
+    *) export RB_BUG_SHAPE=0 ;;
+  esac
   [ -n "$STATUS" ] || STATUS="$(printf '%s' "$RAW" | jq -r '.fields.status.name // ""')"
   # The pilot brief: the newest attachment named exactly <KEY>-engineering.md
   # (pilot-template.md, "Where it lives"). Any other attachment is ignored.
@@ -99,8 +112,8 @@ if [ -n "$KEY" ]; then
     TEXT="$(printf '%s' "$RAW" | jq -r '
       [.fields.description? | .. | objects | select(.type=="text") | .text] | join("\n")')"
     SOURCE="description"
-    if rb_is_pilot_type "$(rb_type "$TEXT")"; then
-      # A pilot ticket needs its shape back (the fenced header, ## sections, table rows),
+    if rb_is_pilot_type "$(rb_type "$TEXT")" || [ "$(rb_type "$TEXT")" = bug ] || [ -n "$BUG_HINT" ]; then
+      # A pilot ticket or a bug needs its shape back (the fenced header, ## sections, table rows),
       # the way Baton's adfToMarkdown reads it.
       TEXT="$(printf '%s' "$RAW" | jq -r '
         def inl: if type != "object" then ""
@@ -127,16 +140,25 @@ fi
 PREFIX_OK=0; [ -n "$SUMMARY" ] && rb_prefix_ok "$SUMMARY" && PREFIX_OK=1
 
 TYPE="$(rb_type "$TEXT")"
-TEMPLATE=rubric
-if rb_is_pilot_type "$TYPE"; then
-  TEMPLATE=pilot
-  [ -n "$STAGE" ] || STAGE="$(rb_stage_for_status "$STATUS")"
+# A bug filed as a Jira bug type is a bug even before it has the template's fields.
+[ -z "$TYPE" ] && [ -n "$BUG_HINT" ] && [ -z "$(rb_marker_value "$TEXT" Type)" ] && TYPE=bug
+TEMPLATE=rubric VARIANT=""
+if [ "$TYPE" = bug ]; then
+  TEMPLATE=bug
+  [ -n "$STAGE" ] || STAGE="$(rb_bug_stage_for_status "$STATUS")"
+  VARIANT="$(rb_bug_variant "$TEXT" "$BUG_HINT")"
+  VERDICT="$(rb_bug_verdict "$TEXT" "$STAGE" "$SUMMARY" "$BUG_HINT")"
+  MISS="$(rb_bug_missing "$TEXT" "$STAGE" "$SUMMARY" "$BUG_HINT")"
 else
-  STAGE=""
+  if rb_is_pilot_type "$TYPE"; then
+    TEMPLATE=pilot
+    [ -n "$STAGE" ] || STAGE="$(rb_stage_for_status "$STATUS")"
+  else
+    STAGE=""
+  fi
+  VERDICT="$(rb_verdict "$TEXT" "$PREFIX_OK" "${STAGE:-created}")"
+  MISS="$(rb_missing "$TEXT" "$PREFIX_OK" "${STAGE:-created}")"
 fi
-
-VERDICT="$(rb_verdict "$TEXT" "$PREFIX_OK" "${STAGE:-created}")"
-MISS="$(rb_missing "$TEXT" "$PREFIX_OK" "${STAGE:-created}")"
 # A pilot ticket's criteria live in its header (the fenced block).
 AC_TEXT="$TEXT"; [ "$TEMPLATE" = pilot ] && AC_TEXT="$(rb_pilot_header "$TEXT")"
 GATES="$(rb_command_gate_criteria "$AC_TEXT")"
@@ -168,7 +190,12 @@ issues="$issues"$'\n'"$(printf '%s\n' "$MISS" | sed -n 's/^warning:/Warning: /p'
 
 # Present spine+section markers (for the "what's already good" line).
 present=""
-if [ "$TEMPLATE" = pilot ]; then
+if [ "$TEMPLATE" = bug ]; then
+  # The bug template's fields that are filled in.
+  while IFS="$(printf '\t')" read -r k v; do
+    [ -n "$k" ] && [ "$k" != SEP ] && rb_pilot_value_is_real "$v" && present="$present$k"$'\n'
+  done <<< "$(rb_bug_fields "$TEXT")"
+elif [ "$TEMPLATE" = pilot ]; then
   while IFS= read -r entry; do
     k="${entry%%|*}"
     case "$k" in
@@ -197,7 +224,7 @@ jq -n \
   --arg key "$KEY" --arg verdict "$VERDICT" --arg type "$TYPE" \
   --argjson prefix_ok "$PREFIX_OK" \
   --arg spine "$spine" --arg section "$section" --arg rec "$rec" --arg issues "$issues" --arg present "$present" \
-  --arg template "$TEMPLATE" --arg stage "$STAGE" --arg source "$SOURCE" \
+  --arg template "$TEMPLATE" --arg stage "$STAGE" --arg source "$SOURCE" --arg variant "$VARIANT" \
   '
   def lines: split("\n") | map(select(length > 0));
   {
@@ -210,5 +237,6 @@ jq -n \
     present: ($present|lines),
     template: $template,
     stage: (if $stage == "" then null else $stage end),
-    source: $source
+    source: $source,
+    variant: (if $variant == "" then null else $variant end)
   }'

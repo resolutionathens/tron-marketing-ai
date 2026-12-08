@@ -8,7 +8,7 @@ fallback:
   stage_skips:
     - stage: "Step 4 — Self-check against the rubric"
       skip_when: "User confirms the draft is complete and accurate"
-description: "Create a new, high-confidence Jira ticket: product, engineering, bug, data and spike tickets in the Ticketing pilot template (metadata header with Stakeholder, Engineer, Intent and Done, then numbered sections; an engineering ticket gets a people description plus a <KEY>-engineering.md brief attachment), and design, content, campaign-asset or hosted-CMS tickets with the shared rubric's markers. Asks for the Stakeholder and never fills it in, stamps the summary PREFIX for engineering routing, lints the draft for its stage and creates it via acli. Use for 'create a ticket', 'file a Jira ticket for X', 'open a task', 'write a product ticket', 'log this as a ticket', or when the user describes work that should become one. Enforces the template so the ticket is actionable by construction, not thin/title-only. For fixing an EXISTING thin ticket use tron:jira-source-discovery + tron:jira-ticket-enricher; to check tickets against the rubric use tron:ticket-lint."
+description: "Create a new, high-confidence Jira ticket: product, engineering, data and spike tickets in the Ticketing pilot template (metadata header with Stakeholder, Engineer, Intent and Done, then numbered sections; an engineering ticket gets a people description plus a <KEY>-engineering.md brief attachment), bug tickets in QA's bug template (a production Bug in BUGS, a Dev Bug in SR, with Priority and Environment, filed in Submitted), and design, content, campaign-asset or hosted-CMS tickets with the shared rubric's markers. Asks for the Stakeholder and never fills it in, stamps the summary PREFIX for engineering routing, lints the draft for its stage and creates it via acli. Use for 'create a ticket', 'file a Jira ticket for X', 'open a task', 'write a product ticket', 'log this as a ticket', or when the user describes work that should become one. Enforces the template so the ticket is actionable by construction, not thin/title-only. For fixing an EXISTING thin ticket use tron:jira-source-discovery + tron:jira-ticket-enricher; to check tickets against the rubric use tron:ticket-lint."
 allowed-tools:
   - Bash
   - Read
@@ -40,11 +40,12 @@ single source of truth for the spine, the per-work-type sections, the machine-re
 verdict ladder. This skill is the authoring front end; `tron:ticket-lint` is the checker; Scout triage
 is the third consumer. All three read that one file.
 
-**Product, engineering, bug, data and spike tickets use the pilot template**
-([tools/ticket/pilot-template.md](../../tools/ticket/pilot-template.md), rubric-version 5, Ian's decision of
+**Product, engineering, data and spike tickets use the pilot template**
+([tools/ticket/pilot-template.md](../../tools/ticket/pilot-template.md), rubric-version 6, Ian's decision of
 Nov 16 2026). Read it before drafting one: it holds the header fields and the stage each is required from,
-the seven sections, which sections each type needs, and the rules. Design, content, campaign-asset and cms
-tickets keep the rubric's marker shape.
+the seven sections, which sections each type needs, and the rules. **A bug uses QA's bug template**, the
+"Bug tickets" section of the same file (MD-3431): no metadata header, and a Bug or a Dev Bug. Design, content,
+campaign-asset and cms tickets keep the rubric's marker shape.
 
 The skill's complete shared-resource closure is declared in the plugin manifest's versioned
 [`resourceContract`](../../tools/skill/plugin-resources.md). Installers must preserve that tree or set
@@ -69,7 +70,10 @@ is fine and honest; a ticket padded with `<placeholder>` values is not.
 
 Determine the canonical `Type` from the shared rubric. Do not keep a separate type list here. Then:
 
-- **product / engineering / bug / data / spike** — the pilot template. `product` is written by product
+- **bug** — QA's bug template. Pick the variant by where the bug was found: on PROD it is a **Bug**, filed in
+  BUGS as an Issue; on a PR, dev or stage it is a **Dev Bug**, filed in SR as a Dev Bug. If the user hasn't said
+  where, ask. A bug has no summary `PREFIX:`: its summary is the title, `[FE|BE] Area > Page: symptom`.
+- **product / engineering / data / spike** — the pilot template. `product` is written by product
   and says what and why, never how. The others are engineering's. For engineering work, which repo does it
   land in? Map it to a summary `PREFIX:` from [tools/jira/conventions.md](../../tools/jira/conventions.md)
   (`TRON-PLUGIN`, `SCOUT`, `PAGES`, `LLLP`, `MABE`, `SUPPORT`, `UI`). If the repo is not clear, ask; do not
@@ -104,8 +108,20 @@ meaning and the stage it is required from):
 - **Repo and Affected paths:** only on engineering's tickets, and only once the engineer knows them. Never
   on a product ticket before kickoff (the lint reports it as a problem).
 - **Sections:** `## 1. Problem` always; then the sections the type needs (product and engineering 1 to 6,
-  bug 1, 3, 4, 5, data 1, 2, 5, spike 1, 2, 6). An unknown becomes a section 6 row with an owner, `Open`
+  data 1, 2, 5, spike 1, 2, 6). An unknown becomes a section 6 row with an owner, `Open`
   until decided.
+
+For a **bug**, collect the template's fields ([pilot-template.md](../../tools/ticket/pilot-template.md), "Bug
+tickets"), one at a time: the title, Environment (Prod, Staging, Dev or PR), Priority, URL, Role & account,
+Browser / device, Pre-conditions & test data, Steps to reproduce, Actual, Expected and its Source, Evidence, then
+the variant's own fields (a Bug: Reported by, Impact, Workaround, Since when, Data fix needed, Also on staging; a
+Dev Bug: Found in, Also on master / prod). A bug has no Stakeholder, Engineer, Done or Intent.
+
+- **Priority:** use what the reporter gives; Medium when they give none.
+- **Expected:** never guess. If nobody knows, write `Expected TBD — @<PM>` with the PM who decides.
+- **Release blocker:** never set it, and never answer it in the description. A person decides.
+- For a Bug, also get the BUGS create fields: a component (Automation, BAS, DevFees, FIT, S&R or Works; ask, never
+  guess), the browser (the Browser / device value, or "Not stated") and the URL.
 
 For a **marker type**, collect:
 
@@ -136,8 +152,15 @@ summary for product tickets and the marker types.
   engineering brief (affected paths, decisions, test data, change log) is the attached engineering file."
   Nothing about how goes in the description. The brief is attached as `<KEY>-engineering.md` once the
   ticket exists.
-- `product`, `bug`, `data` and `spike` are written as **one part**: the whole template is the description,
+- `product`, `data` and `spike` are written as **one part**: the whole template is the description,
   with no attachment until kickoff.
+- Every pilot description starts with the PR line (`PR: [add PR]   Test Branch: [add link]   Branch: [add name]`);
+  md-to-adf turns it into the three colored panels.
+
+**A bug ticket — description:** QA's template as the plugin files it (pilot-template.md, "How the plugin files a
+bug"): the PR line, then `Environment: …`, then the core fields and one variant's divider and fields. Put a blank
+line between fields and after the last step, so Jira keeps them apart. Fill an optional line with N/A or delete it.
+The title goes in the summary, and Priority in Jira's field, not in the description.
 
 **A marker ticket — description:** the machine header (a fenced code block holding every marker) first, then the human prose.
 The fenced block is required, not cosmetic: `acli` stores descriptions as ADF and md-to-adf collapses
@@ -206,13 +229,25 @@ acli jira workitem create \
 #    (needs ATLASSIAN_EMAIL and JIRA_API_TOKEN; acli can't upload attachments).
 bash "$TICKET_DIR/brief-attachment.sh" upload <NEW-KEY> "$BRIEF"
 
+# Bug: lint with the title as the summary, convert, then file it in BUGS (a Bug) or SR (a Dev Bug)
+#    in Submitted. file-bug.sh sets the Priority (Medium unless --priority) and never Release blocker.
+bash "$TICKET_DIR/rubric-lint.sh" --file "$MD" --summary "[FE] <Area> > <Page>: <symptom>" | jq '{verdict, variant, missing, issues}'
+node "$ADF" < "$MD" > "$ADF_FILE"
+bash "$TICKET_DIR/file-bug.sh" create --variant dev-bug --summary "[FE] <Area> > <Page>: <symptom>" \
+  --adf "$ADF_FILE" [--priority High]
+bash "$TICKET_DIR/file-bug.sh" create --variant bug --summary "[FE] <Area> > <Page>: <symptom>" \
+  --adf "$ADF_FILE" --component "S&R" --browser "Chrome" --url "<page URL>" [--priority High]
+# → {key, project, type, priority, status: "Submitted"}. Exit 5 names a key that was created but
+#   could not reach Submitted: move it by hand and say so.
+
 # 4. Verify the LIVE ticket lints high: --key reads the brief attachment when there
 #    is one, else the description (round-tripped through Jira's stored ADF), at the
 #    stage its Jira status maps to.
 bash "$TICKET_DIR/rubric-lint.sh" --key <NEW-KEY> | jq '{verdict, stage, source, missing}'
 ```
 
-The `--project` and `--type` follow the target board (default `MD`, `Task`). The `--assignee` flag
+The `--project` and `--type` follow the target board (default `MD`, `Task`). A bug never goes through
+`acli jira workitem create`: acli can't set Priority or the fields BUGS requires, so `file-bug.sh` files it. The `--assignee` flag
 defaults to `"@me"` (current user); pass `"user@example.com"` or another value to assign to someone
 else. Report the new key and its verdict to the user.
 
@@ -254,6 +289,8 @@ Usage, `show`, and delete/replace by link id: [tools/jira/conventions.md](../../
 - Engineering tickets carry the summary `PREFIX:`, and the `Repo:` marker once the repo is known (a pilot
   ticket requires it from kickoff).
 - Do not include section markers for a `Type` other than the ticket's.
+- A bug is a Bug in BUGS or a Dev Bug in SR, never a Task in MD; it starts in Submitted, has a Priority (Medium
+  when none is given), and its Release blocker stays a person's call.
 - Verify the live ticket lints `high` after creating; if Jira's stored ADF changed anything, fix it with
   `acli jira workitem edit --key <KEY> --description-file … --yes`.
 

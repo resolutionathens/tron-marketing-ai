@@ -118,4 +118,57 @@ function stripCodeMarks(node) {
 }
 stripCodeMarks(adf);
 
+// The PR, Test Branch and Branch line at the top of a ticket
+// ("PR: [add PR]   Test Branch: [add link]   Branch: [add name]") becomes three Jira
+// panels, the way QA formats them by hand (SR-4339, MD-3431): PR in a note panel
+// (purple), Test Branch in an info panel (blue), Branch in a success panel (green),
+// each with its label in bold. A top-level paragraph is converted only when it starts
+// with "PR:" and names all three in that order; links and other marks in the values
+// are kept.
+const TOP_FIELDS = [
+  ['PR', 'note'],
+  ['Test Branch', 'info'],
+  ['Branch', 'success'],
+];
+function sliceInline(nodes, from, to) {
+  const out = [];
+  let at = 0;
+  for (const node of nodes) {
+    const text = node.type === 'text' ? node.text : ' ';
+    const start = Math.max(from, at);
+    const end = Math.min(to, at + text.length);
+    if (node.type === 'text' && end > start) out.push({ ...node, text: text.slice(start - at, end - at) });
+    at += text.length;
+  }
+  if (out.length) out[0].text = out[0].text.replace(/^\s+/, '');
+  if (out.length) out[out.length - 1].text = out[out.length - 1].text.replace(/\s+$/, '');
+  return out.filter((node) => node.text.length > 0);
+}
+function topFieldPanels(node) {
+  if (!node || node.type !== 'paragraph' || !Array.isArray(node.content)) return null;
+  if (!node.content.every((child) => child.type === 'text' || child.type === 'hardBreak')) return null;
+  const flat = node.content.map((child) => (child.type === 'text' ? child.text : ' ')).join('');
+  if (!/^\s*PR:/.test(flat)) return null;
+  const starts = [];
+  let from = 0;
+  for (const [label] of TOP_FIELDS) {
+    const re = new RegExp(`(^|\\s)${label}:`, 'g');
+    re.lastIndex = from;
+    const match = re.exec(flat);
+    if (!match) return null;
+    const start = match.index + match[1].length;
+    starts.push(start);
+    from = start + label.length + 1;
+  }
+  return TOP_FIELDS.map(([label, panelType], i) => {
+    const value = sliceInline(node.content, starts[i] + label.length + 1, i + 1 < starts.length ? starts[i + 1] : flat.length);
+    const content = [{ type: 'text', text: `${label}:`, marks: [{ type: 'strong' }] }];
+    if (value.length) content.push({ type: 'text', text: ' ' }, ...value);
+    return { type: 'panel', attrs: { panelType }, content: [{ type: 'paragraph', content }] };
+  });
+}
+if (Array.isArray(adf.content)) {
+  adf.content = adf.content.flatMap((node) => topFieldPanels(node) || [node]);
+}
+
 process.stdout.write(JSON.stringify(adf));
