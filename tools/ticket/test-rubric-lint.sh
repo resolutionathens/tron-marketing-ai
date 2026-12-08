@@ -906,6 +906,15 @@ if [ -z "$ADF_SKIPPED" ]; then
     [[ "$(jq -r '[.verdict, .template, .stage, .variant] | join(",")' <<<"$BROUT")" == "high: actionable,bug,created,$want" ]] \
       || fail "ADF round-trip: $v lints high through --key (got: $(jq -c . <<<"$BROUT"))"
   done
+  # Jira stores a tagged PM as a mention node and a pasted link as an inlineCard; both
+  # are read back as text.
+  jq --arg t "$DEVBUG_TITLE" '(.fields.description.content) |= map(
+      if (.content[0].text? // "" | startswith("Expected:")) then .content = [{type: "text", text: "Expected: TBD — "}, {type: "mention", attrs: {id: "1", text: "@Olga Bronin"}}]
+      elif (.content[0].text? // "" | startswith("URL:")) then .content = [{type: "text", text: "URL: "}, {type: "inlineCard", attrs: {url: "https://facilitron-pr-1924.facilitron.com/x"}}]
+      else . end) | .fields.summary = $t' "$STUB/bug.json" > "$STUB/mention.json"
+  MOUT="$(PATH="$STUB:$PATH" RUBRIC_STUB_JSON="$STUB/mention.json" bash "$CLI" --key SR-4)"
+  [[ "$(jq -r '[.verdict, (.issues | join(";"))] | join(",")' <<<"$MOUT")" == "high: actionable,Warning: Expected is TBD. Move the ticket to Clarification and tag the PM, rather than guess." ]] \
+    || fail "--key reads a Jira mention and a smart link (got: $(jq -c . <<<"$MOUT"))"
   pass "ADF: the PR line becomes three panels, and a Bug and a Dev Bug round-trip through --key"
 fi
 
