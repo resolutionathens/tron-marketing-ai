@@ -575,7 +575,8 @@ rb_bug_fields() {
       ["Pre-conditions & test data", qr/pre-?\s*conditions\s*(?:&|and)\s*test\s+data\s*:/i],
       ["Steps to reproduce",         qr/steps\s+to\s+reproduce\s*:/i],
       ["Actual",                     qr/actual(?:\s+result)?\s*:/i],
-      ["Expected",                   qr/expected(?:\s+result)?(?:\s*\+\s*source)?\s*:/i],
+      # "Expected TBD — @PM", as the template writes it, has no colon.
+      ["Expected",                   qr/expected(?:\s+result)?(?:(?:\s*\+\s*source)?\s*:|\s+(?=tbd\b))/i],
       ["Source",                     qr/source\s*:/i],
       ["Evidence",                   qr/evidence\s*:/i],
       ["Frequency",                  qr/frequency$p\s*:/i],
@@ -683,6 +684,11 @@ rb_bug_variant() {   # $1 = text, $2 = hint
   printf '%s\n' "$v"
 }
 
+# Echo where a variant is filed: a Bug in BUGS as an Issue, a Dev Bug in SR as a Dev Bug.
+rb_bug_board() {
+  case "$1" in bug) echo "BUGS as an Issue" ;; dev-bug) echo "SR as a Dev Bug" ;; esac
+}
+
 # Echo "Bug" or "Dev Bug" for a variant.
 rb_bug_variant_name() {
   case "$1" in bug) echo Bug ;; dev-bug) echo "Dev Bug" ;; *) echo "$1" ;; esac
@@ -756,7 +762,21 @@ rb_bug_missing() {
     printf 'problem:Environment "%s" makes this a %s, but it has the fields of a %s. Found on PROD is a Bug; found on a PR, dev or stage is a Dev Bug.\n' \
       "$env" "$(rb_bug_variant_name "$env_v")" "$(rb_bug_variant_name "$field_v")"
   fi
-  variant="$env_v"; [ -n "$variant" ] || variant="$field_v"; [ -n "$variant" ] || variant="$hint"
+  variant="$env_v"; [ -n "$variant" ] || variant="$field_v"
+  # The Jira issue type (the hint) is the board the bug is on. A description that names
+  # the other variant is on the wrong board, however complete it is.
+  if [ -n "$hint" ] && [ -n "$variant" ] && [ "$hint" != "$variant" ]; then
+    printf 'problem:The ticket is filed as a %s, but its description makes it a %s, which belongs in %s. Refile it there and link this ticket.\n' \
+      "$(rb_bug_variant_name "$hint")" "$(rb_bug_variant_name "$variant")" "$(rb_bug_board "$variant")"
+  fi
+  # With --key the Jira project is part of the board too: a Bug lives in BUGS, a Dev Bug in SR.
+  if [ -n "$hint" ] && [ -n "${RB_BUG_PROJECT:-}" ] && { [ -z "$variant" ] || [ "$hint" = "$variant" ]; }; then
+    local want=SR; [ "$hint" = bug ] && want=BUGS
+    [ "$RB_BUG_PROJECT" = "$want" ] \
+      || printf 'problem:The ticket is in %s, but a %s belongs in %s. Refile it there and link this ticket.\n' \
+        "$RB_BUG_PROJECT" "$(rb_bug_variant_name "$hint")" "$(rb_bug_board "$hint")"
+  fi
+  [ -n "$variant" ] || variant="$hint"
   checked="|Title|Steps to reproduce|Actual|Expected|Source|Environment|URL|Role & account|Pre-conditions & test data|Evidence|"
   case "$variant" in
     bug)

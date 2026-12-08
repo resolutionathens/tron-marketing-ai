@@ -170,7 +170,10 @@ function sliceInline(nodes, from, to) {
 function topFieldPanels(node) {
   if (!node || node.type !== 'paragraph' || !Array.isArray(node.content)) return null;
   if (!node.content.every((child) => child.type === 'text' || child.type === 'hardBreak')) return null;
-  const flat = node.content.map((child) => (child.type === 'text' ? child.text : ' ')).join('');
+  // Link text is masked, so a label inside it (a PR titled "Fix Test Branch: label") is no field.
+  const flat = node.content
+    .map((child) => (child.type !== 'text' ? ' ' : (child.marks || []).some((m) => m.type === 'link') ? '\u0000'.repeat(child.text.length) : child.text))
+    .join('');
   if (!/^\s*PR:/.test(flat)) return null;
   const starts = [];
   let from = 0;
