@@ -21,22 +21,32 @@
 # start, case-insensitively; the value is everything after the FIRST colon, so
 # URL values (https://…) survive intact. Empty output when absent.
 rb_marker_value() {
-  local text="$1" key="$2"
-  printf '%s\n' "$text" \
-    | grep -iE "^[[:space:]]*${key}:" \
-    | head -1 \
-    | sed -E 's/^[[:space:]]*[^:]*:[[:space:]]*//'
+  local text="$1" key="$2" line value restore=0
+  shopt -q nocasematch || { shopt -s nocasematch; restore=1; }
+  while IFS= read -r line; do
+    if [[ "$line" =~ ^[[:space:]]*${key}: ]]; then
+      value="${line#*:}"
+      value="${value#"${value%%[![:space:]]*}"}"
+      printf '%s\n' "$value"
+      break
+    fi
+  done <<< "$text"
+  [ "$restore" -eq 0 ] || shopt -u nocasematch
+  return 0
 }
 
 # Is a value "real" (a genuine answer, not blank or a bare placeholder)?
 # Placeholders (TBD, TODO, ???, -, n/a) and <bracketed> stubs count as empty:
 # "present but empty" is a gap, not a pass. Returns 0 real, 1 empty/placeholder.
 rb_value_is_real() {
-  local v; v="$(printf '%s' "$1" | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')"
+  local v="$1"
+  case "$v" in
+    *$'\n'*) v="$(printf '%s' "$v" | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')" ;;
+    *) v="${v#"${v%%[![:space:]]*}"}"; v="${v%"${v##*[![:space:]]}"}" ;;
+  esac
   [ -n "$v" ] || return 1
   case "$v" in '<'*'>') return 1 ;; esac   # <placeholder>
-  local low; low="$(printf '%s' "$v" | tr '[:upper:]' '[:lower:]')"
-  case "$low" in tbd|todo|'???'|'-'|n/a|na) return 1 ;; esac
+  case "$v" in [Tt][Bb][Dd]|[Tt][Oo][Dd][Oo]|'???'|'-'|[Nn]/[Aa]|[Nn][Aa]) return 1 ;; esac
   return 0
 }
 
@@ -237,17 +247,18 @@ rb_is_research() {
 # a live ticket whose Jira issue type is not a bug type (a Story written with "Steps
 # to reproduce" is still a Story).
 rb_type() {
-  local v; v="$(rb_marker_value "$1" "Type" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z-].*$//')"
+  local v; v="$(rb_marker_value "$1" "Type")"
+  v="${v%%[!a-zA-Z-]*}"
   case "$v" in
-    engineering|eng) echo engineering ;;
-    product)         echo product ;;
-    bug)             echo bug ;;
-    data)            echo data ;;
-    spike)           echo spike ;;
-    design)          echo design ;;
-    content)         echo content ;;
-    campaign-asset)  echo campaign-asset ;;
-    cms)             echo cms ;;
+    [Ee][Nn][Gg][Ii][Nn][Ee][Ee][Rr][Ii][Nn][Gg]|[Ee][Nn][Gg]) echo engineering ;;
+    [Pp][Rr][Oo][Dd][Uu][Cc][Tt]) echo product ;;
+    [Bb][Uu][Gg]) echo bug ;;
+    [Dd][Aa][Tt][Aa]) echo data ;;
+    [Ss][Pp][Ii][Kk][Ee]) echo spike ;;
+    [Dd][Ee][Ss][Ii][Gg][Nn]) echo design ;;
+    [Cc][Oo][Nn][Tt][Ee][Nn][Tt]) echo content ;;
+    [Cc][Aa][Mm][Pp][Aa][Ii][Gg][Nn]-[Aa][Ss][Ss][Ee][Tt]) echo campaign-asset ;;
+    [Cc][Mm][Ss]) echo cms ;;
     *)
       if [ "${RB_BUG_SHAPE:-1}" = 1 ] && [ -z "$(rb_marker_value "$1" "Type")" ] && rb_bug_shape "$1"; then echo bug; else echo ""; fi ;;
   esac
@@ -366,8 +377,12 @@ rb_pilot_type_sections() {
 # an Engineer that is still nobody ("not yet assigned"). Returns 0 real, 1 not.
 rb_pilot_value_is_real() {
   rb_value_is_real "$1" || return 1
-  local low; low="$(printf '%s' "$1" | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//' | tr '[:upper:]' '[:lower:]')"
-  case "$low" in '['*']'|'?'|'??'|'????'|'not yet assigned'|unassigned) return 1 ;; esac
+  local v="$1"
+  case "$v" in
+    *$'\n'*) v="$(printf '%s' "$v" | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')" ;;
+    *) v="${v#"${v%%[![:space:]]*}"}"; v="${v%"${v##*[![:space:]]}"}" ;;
+  esac
+  case "$v" in '['*']'|'?'|'??'|'????'|[Nn][Oo][Tt]' '[Yy][Ee][Tt]' '[Aa][Ss][Ss][Ii][Gg][Nn][Ee][Dd]|[Uu][Nn][Aa][Ss][Ss][Ii][Gg][Nn][Ee][Dd]) return 1 ;; esac
   return 0
 }
 
@@ -631,10 +646,15 @@ rb_bug_fields() {
 # Echo field <name>'s value from rb_bug_fields output <fields>. Returns 1 when the
 # field is not there at all (an empty value returns 0).
 rb_bug_value() {
-  local line
-  line="$(printf '%s\n' "$1" | awk -F'\t' -v n="$2" '$1 == n { print; exit }')"
-  [ -n "$line" ] || return 1
-  printf '%s\n' "${line#*	}"
+  local line name
+  while IFS= read -r line; do
+    name="${line%%	*}"
+    if [ -n "$line" ] && [ "$name" = "$2" ]; then
+      printf '%s\n' "${line#*	}"
+      return 0
+    fi
+  done <<< "$1"
+  return 1
 }
 
 # Does <text> have the bug template's shape: two or more of its core fields, or a
