@@ -13,6 +13,18 @@ CLI="$HERE/rubric-lint.sh"
 PASS=0
 pass() { echo "  ✓ $*"; PASS=$((PASS+1)); }
 fail() { echo "  ✗ $*" >&2; exit 1; }
+case_pids=()
+wait_cases() {
+  local pid failed=0
+  [ "${#case_pids[@]}" -gt 0 ] || return 0
+  for pid in "${case_pids[@]}"; do wait "$pid" || failed=1; done
+  case_pids=()
+  [ "$failed" -eq 0 ] || fail "parallel case failed"
+}
+queue_case() {
+  case_pids+=("$1")
+  [ "${#case_pids[@]}" -lt 4 ] || wait_cases
+}
 
 # shellcheck source=/dev/null
 source "$LIB"
@@ -30,6 +42,17 @@ Decision: TBD'
   || fail "rb_marker_value keeps URL colon (got: $(rb_marker_value "$TXT" Context))"
 [[ "$(rb_marker_value "$TXT" Missing)" == "" ]] || fail "rb_marker_value absent → empty"
 pass "rb_marker_value extracts value, preserves URL colons, empty when absent"
+shopt -u nocasematch
+rb_marker_value "$TXT" done >/dev/null
+! shopt -q nocasematch || fail "marker lookup preserves disabled nocasematch"
+shopt -s nocasematch
+rb_marker_value "$TXT" done >/dev/null
+shopt -q nocasematch || fail "marker lookup preserves enabled nocasematch"
+shopt -u nocasematch
+[[ "$(rb_marker_value $' Done: first\nDone: second' done)" == first ]] || fail "marker lookup takes first case-insensitive match"
+[[ "$(rb_bug_value $'Actual:\tempty\tvalue\nActual:\tsecond' Actual:)" == $'empty\tvalue' ]] || fail "bug value keeps tabs and the first match"
+rb_bug_value '' '' && fail "empty bug fields have no value"
+pass "marker lookup preserves shell options and first values"
 
 rb_marker_present "$TXT" Done    || fail "Done should be present"
 rb_marker_present "$TXT" Decision && fail "Decision=TBD should read as absent"
@@ -245,12 +268,15 @@ for ac in \
   'It works' \
   'On /, click Favorites: as expected' \
   'None yet: the reviewer decides the expected result'; do
+  (
   T="$CHECKABLE_BASE
 - $ac"
   [[ -n "$(rb_uncheckable_criteria "$T")" ]] || fail "uncheckable criterion should be flagged: $ac"
   [[ "$(rb_verdict "$T")" == "medium: routable but thin" ]] \
     || fail "uncheckable criterion should hold the verdict at medium: $ac (got: $(rb_verdict "$T"))"
+  ) & queue_case "$!"
 done
+wait_cases
 [[ "$(rb_uncheckable_criteria "$CHECKABLE_BASE
 - Is the page https")" == question$'\t'"Is the page https" ]] \
   || fail "a verb-first question is reported as a question"
@@ -264,11 +290,14 @@ for ac in \
   'The button reads "Need help?"' \
   'Does nothing when the menu is open no longer happens: the Search dialog opens' \
   'Should open the Search dialog when Search is tapped'; do
+  (
   T="$CHECKABLE_BASE
 - $ac"
   [[ -z "$(rb_uncheckable_criteria "$T")" ]] || fail "checkable criterion must not be flagged: $ac"
   [[ "$(rb_verdict "$T")" == "high: actionable" ]] || fail "checkable criterion should lint high: $ac"
+  ) & queue_case "$!"
 done
+wait_cases
 # A command gate is reported once, as a gate.
 [[ -z "$(rb_uncheckable_criteria "$CHECKABLE_BASE
 - the suite passes")" ]] || fail "a command gate is not also reported as uncheckable"
@@ -554,17 +583,23 @@ pass "each pilot type at each stage: complete → high, the stage's first requir
 
 # Sections by type: each type needs its own sections from ready on, and only those.
 for pair in "product 4" "engineering 4" "data 2" "spike 6"; do
+  (
   type="${pair% *}"; n="${pair#* }"
   T="$(drop_section "$(pilot_ticket "$type" ready)" "$n")"
   [[ "$(rb_verdict "$T" 0 created)" == "high: actionable" ]] || fail "$type without section $n is fine while created"
   [[ "$(rb_verdict "$T" 0 ready)" == "medium: routable but thin" ]] || fail "$type needs section $n from ready"
   missing_has "$T" ready "section:section $n. $(rb_pilot_section_name "$n")" || fail "$type names section $n"
+  ) & queue_case "$!"
 done
+wait_cases
 for pair in "data 3" "data 4" "data 6" "spike 3" "spike 4"; do
+  (
   type="${pair% *}"; n="${pair#* }"
   T="$(drop_section "$(pilot_ticket "$type" kickoff)" "$n")"
   [[ "$(rb_verdict "$T" 0 kickoff)" == "high: actionable" ]] || fail "$type doesn't need section $n (got: $(rb_missing "$T" 0 kickoff | paste -sd, -))"
+  ) & queue_case "$!"
 done
+wait_cases
 # A spike has a deliverable instead of criteria: no section 5 and no header ACs.
 SPIKE="$(drop_section "$(pilot_ticket spike kickoff)" 5 | sed '/^Acceptance criteria:/d; /^- AC[0-9]/d')"
 [[ "$(rb_verdict "$SPIKE" 0 kickoff)" == "high: actionable" ]] || fail "a spike needs no acceptance criteria"
@@ -763,6 +798,7 @@ pass "a Bug and a Dev Bug in QA's template, with no metadata header, grade high 
 
 # What QA's template requires: steps, actual, an expected result with its source, and the title form.
 for v in BUG DEVBUG; do
+  (
   T="${!v}"; tv="${v}_TITLE"; TITLE="${!tv}"
   NOSTEPS="$(printf '%s\n' "$T" | sed '/^Steps to reproduce:/,/^$/d')"
   [[ "$(bug_verdict "$NOSTEPS" "$TITLE")" == "low: needs enrichment" ]] || fail "$v without steps → low"
@@ -786,7 +822,9 @@ $T" "")" == "high: actionable" ]] || fail "$v takes its title from a Title: line
   for none in Environment URL Evidence; do
     bug_missing_has "$(printf '%s\n' "$T" | grep -v "^$none:")" "$TITLE" "section:$none" || fail "$v names a missing $none"
   done
+  ) & queue_case "$!"
 done
+wait_cases
 [[ "$(bug_verdict 'Role & account: Facility Admin
 Pre-conditions & test data: none' "$BUG_TITLE")" == "none: needs human direction" ]] || fail "a bug with no steps, actual or expected → none"
 pass "Bug and Dev Bug: no steps or actual → low, no expected source or a wrong title → medium"
