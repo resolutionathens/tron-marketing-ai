@@ -523,7 +523,9 @@ Affected paths: components/Footer.vue'
 $repo
 $ENG_ACS"
 }
+pilot_pids=()
 for type in product engineering data spike; do
+  (
   for st in created ready kickoff review; do
     T="$(pilot_ticket "$type" "$st")"
     [[ "$(rb_verdict "$T" 0 "$st")" == "high: actionable" ]] \
@@ -539,7 +541,15 @@ for type in product engineering data spike; do
     [ "$st" = created ] && { [[ "$(rb_verdict "${T/Engineer: Ian Kennedy/Engineer: not yet assigned}" 0 created)" == "high: actionable" ]] \
       || fail "$type: Engineer may be not yet assigned while created"; }
   done
+  true
+  ) &
+  pilot_pids+=("$!")
 done
+pilot_failed=0
+for pid in "${pilot_pids[@]}"; do
+  wait "$pid" || pilot_failed=1
+done
+[ "$pilot_failed" -eq 0 ] || fail "pilot type and stage checks failed"
 pass "each pilot type at each stage: complete → high, the stage's first requirement named when missing"
 
 # Sections by type: each type needs its own sections from ready on, and only those.
