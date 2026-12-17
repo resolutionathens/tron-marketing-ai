@@ -40,9 +40,10 @@ rb_marker_value() {
 # "present but empty" is a gap, not a pass. Returns 0 real, 1 empty/placeholder.
 rb_value_is_real() {
   local v="$1"
-  case "$v" in *$'\n'*) v="$(printf '%s' "$v" | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')" ;; esac
-  v="${v#"${v%%[![:space:]]*}"}"
-  v="${v%"${v##*[![:space:]]}"}"
+  case "$v" in
+    *$'\n'*) v="$(printf '%s' "$v" | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')" ;;
+    *) v="${v#"${v%%[![:space:]]*}"}"; v="${v%"${v##*[![:space:]]}"}" ;;
+  esac
   [ -n "$v" ] || return 1
   case "$v" in '<'*'>') return 1 ;; esac   # <placeholder>
   case "$v" in [Tt][Bb][Dd]|[Tt][Oo][Dd][Oo]|'???'|'-'|[Nn]/[Aa]|[Nn][Aa]) return 1 ;; esac
@@ -376,9 +377,10 @@ rb_pilot_type_sections() {
 rb_pilot_value_is_real() {
   rb_value_is_real "$1" || return 1
   local v="$1"
-  case "$v" in *$'\n'*) v="$(printf '%s' "$v" | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')" ;; esac
-  v="${v#"${v%%[![:space:]]*}"}"
-  v="${v%"${v##*[![:space:]]}"}"
+  case "$v" in
+    *$'\n'*) v="$(printf '%s' "$v" | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')" ;;
+    *) v="${v#"${v%%[![:space:]]*}"}"; v="${v%"${v##*[![:space:]]}"}" ;;
+  esac
   case "$v" in '['*']'|'?'|'??'|'????'|[Nn][Oo][Tt]' '[Yy][Ee][Tt]' '[Aa][Ss][Ss][Ii][Gg][Nn][Ee][Dd]|[Uu][Nn][Aa][Ss][Ss][Ii][Gg][Nn][Ee][Dd]) return 1 ;; esac
   return 0
 }

@@ -82,6 +82,9 @@ for good in "news" "https://x.y" "a real answer"; do
   rb_value_is_real "$good" || fail "rb_value_is_real should accept '$good'"
 done
 pass "rb_value_is_real rejects blanks/placeholders, accepts real values"
+rb_value_is_real $'\nTBD' || fail "a leading newline makes TBD a multiline value"
+rb_pilot_value_is_real $'\nTBD' || fail "a leading newline makes TBD a multiline pilot value"
+pass "multiline placeholder values keep their leading newline"
 
 # --- type normalization ------------------------------------------------------
 [[ "$(rb_type 'Type: Engineering')" == engineering ]] || fail "Type: Engineering → engineering"
