@@ -247,17 +247,18 @@ rb_is_research() {
 # a live ticket whose Jira issue type is not a bug type (a Story written with "Steps
 # to reproduce" is still a Story).
 rb_type() {
-  local v; v="$(rb_marker_value "$1" "Type" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z-].*$//')"
+  local v; v="$(rb_marker_value "$1" "Type")"
+  v="${v%%[!a-zA-Z-]*}"
   case "$v" in
-    engineering|eng) echo engineering ;;
-    product)         echo product ;;
-    bug)             echo bug ;;
-    data)            echo data ;;
-    spike)           echo spike ;;
-    design)          echo design ;;
-    content)         echo content ;;
-    campaign-asset)  echo campaign-asset ;;
-    cms)             echo cms ;;
+    [Ee][Nn][Gg][Ii][Nn][Ee][Ee][Rr][Ii][Nn][Gg]|[Ee][Nn][Gg]) echo engineering ;;
+    [Pp][Rr][Oo][Dd][Uu][Cc][Tt]) echo product ;;
+    [Bb][Uu][Gg]) echo bug ;;
+    [Dd][Aa][Tt][Aa]) echo data ;;
+    [Ss][Pp][Ii][Kk][Ee]) echo spike ;;
+    [Dd][Ee][Ss][Ii][Gg][Nn]) echo design ;;
+    [Cc][Oo][Nn][Tt][Ee][Nn][Tt]) echo content ;;
+    [Cc][Aa][Mm][Pp][Aa][Ii][Gg][Nn]-[Aa][Ss][Ss][Ee][Tt]) echo campaign-asset ;;
+    [Cc][Mm][Ss]) echo cms ;;
     *)
       if [ "${RB_BUG_SHAPE:-1}" = 1 ] && [ -z "$(rb_marker_value "$1" "Type")" ] && rb_bug_shape "$1"; then echo bug; else echo ""; fi ;;
   esac
